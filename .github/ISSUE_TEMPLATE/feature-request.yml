@@ -1,0 +1,27 @@
+name: Feature Request
+description: Propose a new capability for the BotHQ Multi-Agent Control Plane.
+title: "[Feature]: "
+labels: ["type:feature", "status:signal-inbox"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem Statement
+      description: What workflow pain point or missing capability does this address?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: Describe the UX, API, or schema changes you envision.
+    validations:
+      required: true
+  - type: checkboxes
+    id: principles
+    attributes:
+      label: Architecture Alignment
+      options:
+        - label: Preserves Zero-Key-Custody (no user LLM API keys stored in BotHQ database)
+        - label: Remains Agent-Agnostic (supports multiple agent providers)
+        - label: Compatible with zero-CLI Vercel + Neon free tier AND Google Cloud Run Docker image

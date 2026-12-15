@@ -1,0 +1,30 @@
+{
+  "name": "bothq",
+  "description": "BotHQ — Zero-Key-Custody, Agent-Agnostic Multi-Agent Control Plane",
+  "repository": "https://github.com/pyt827/bothq",
+  "env": {
+    "APP_MODE": {
+      "description": "Runtime mode: cloud (Google Cloud Run) or selfhost",
+      "value": "cloud",
+      "required": true
+    },
+    "DATABASE_URL": {
+      "description": "PostgreSQL connection string (Neon, Cloud SQL, or Postgres 15+)",
+      "required": false
+    },
+    "DATABASE_URL_UNPOOLED": {
+      "description": "Direct/unpooled PostgreSQL connection string used for Prisma migrations",
+      "required": false
+    },
+    "NEXT_PUBLIC_APP_URL": {
+      "description": "Public HTTPS URL of this BotHQ instance",
+      "required": false
+    }
+  },
+  "options": {
+    "allow-unauthenticated": true,
+    "memory": "512Mi",
+    "cpu": "1",
+    "port": 8080
+  }
+}

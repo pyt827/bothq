@@ -1,0 +1,189 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum PlanTier {
+  FREE
+  PRO
+  TEAM
+}
+
+enum WorkItemKind {
+  ISSUE
+  PR
+}
+
+enum BoardColumn {
+  SIGNAL_INBOX
+  TRIAGE
+  READY
+  IN_PROGRESS
+  IN_REVIEW
+  NEEDS_HUMAN
+  DONE
+}
+
+model User {
+  id            String               @id @default(cuid())
+  githubId      String?              @unique
+  login         String               @unique
+  email         String?              @unique
+  name          String?
+  avatarUrl     String?
+  planTier      PlanTier             @default(FREE)
+  installations GithubInstallation[]
+  alertRules    AlertRule[]
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+}
+
+model GithubInstallation {
+  id               String        @id @default(cuid())
+  installationId   BigInt        @unique
+  accountLogin     String
+  accountType      String
+  accountAvatarUrl String?
+  suspendedAt      DateTime?
+  userId           String?
+  user             User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  repos            ManagedRepo[]
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  @@index([userId])
+  @@index([accountLogin])
+}
+
+model ManagedRepo {
+  id             String             @id @default(cuid())
+  githubRepoId   BigInt             @unique
+  owner          String
+  name           String
+  fullName       String             @unique
+  defaultBranch  String             @default("main")
+  isPrivate      Boolean            @default(false)
+  isActive       Boolean            @default(true)
+  maxAgentRounds Int                @default(2)
+  installationId String
+  installation   GithubInstallation @relation(fields: [installationId], references: [id], onDelete: Cascade)
+  workItems      WorkItem[]
+  alertRules     AlertRule[]
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  @@index([installationId])
+}
+
+model WorkItem {
+  id               String       @id @default(cuid())
+  repoId           String
+  repo             ManagedRepo  @relation(fields: [repoId], references: [id], onDelete: Cascade)
+  kind             WorkItemKind
+  githubNumber     Int
+  githubNodeId     String?      @unique
+  title            String
+  body             String?
+  state            String       @default("open")
+  column           BoardColumn  @default(SIGNAL_INBOX)
+  priority         Int          @default(0)
+  authorLogin      String?
+  assigneeAgent    String?
+  labels           Json         @default("[]")
+  htmlUrl          String
+  headBranch       String?
+  baseBranch       String?
+  currentRound     Int          @default(0)
+  maxRounds        Int          @default(2)
+  needsHumanReason String?
+  lastSyncedAt     DateTime?
+  agentRuns        AgentRun[]
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  @@unique([repoId, kind, githubNumber])
+  @@index([repoId, column])
+  @@index([column, updatedAt])
+}
+
+model AgentRun {
+  id               String        @id @default(cuid())
+  workItemId       String
+  workItem         WorkItem      @relation(fields: [workItemId], references: [id], onDelete: Cascade)
+  agentProvider    String
+  modelId          String?
+  model            ModelCatalog? @relation(fields: [modelId], references: [id], onDelete: SetNull)
+  round            Int           @default(1)
+  mode             String        @default("read-only")
+  status           String        @default("queued")
+  githubRunId      BigInt?
+  githubRunUrl     String?
+  summary          String?
+  errorMessage     String?
+  inputTokens      Int?
+  outputTokens     Int?
+  estimatedCostUsd Decimal?      @db.Decimal(10, 6)
+  startedAt        DateTime?
+  finishedAt       DateTime?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  @@index([workItemId, createdAt])
+  @@index([status])
+  @@index([modelId])
+}
+
+model ModelCatalog {
+  id              String     @id @default(cuid())
+  provider        String
+  modelKey        String     @unique
+  displayName     String
+  contextWindow   Int?
+  inputCostPer1M  Decimal?   @db.Decimal(10, 4)
+  outputCostPer1M Decimal?   @db.Decimal(10, 4)
+  supportsTools   Boolean    @default(true)
+  isActive        Boolean    @default(true)
+  agentRuns       AgentRun[]
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  @@index([provider, isActive])
+}
+
+model AlertRule {
+  id           String       @id @default(cuid())
+  userId       String?
+  user         User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  repoId       String?
+  repo         ManagedRepo? @relation(fields: [repoId], references: [id], onDelete: Cascade)
+  name         String
+  channel      String
+  target       String
+  triggerEvent String
+  isEnabled    Boolean      @default(true)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  @@index([userId])
+  @@index([repoId, isEnabled])
+}
+
+model WebhookDelivery {
+  id             String    @id @default(cuid())
+  deliveryId     String    @unique
+  event          String
+  action         String?
+  repoFullName   String?
+  signatureValid Boolean   @default(false)
+  status         String    @default("received")
+  payload        Json
+  errorMessage   String?
+  receivedAt     DateTime  @default(now())
+  processedAt    DateTime?
+
+  @@index([event, receivedAt])
+  @@index([repoFullName, receivedAt])
+}

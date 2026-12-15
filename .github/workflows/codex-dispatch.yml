@@ -1,0 +1,387 @@
+name: Codex Agent Dispatch
+
+on:
+  issues:
+    types: [labeled]
+  pull_request:
+    types: [labeled]
+  workflow_dispatch:
+    inputs:
+      issue_number:
+        description: "Issue or PR number to run against"
+        required: true
+        type: number
+      mode:
+        description: "Dispatch mode"
+        required: true
+        default: "plan"
+        type: choice
+        options:
+          - plan
+          - review
+          - implement
+
+concurrency:
+  group: codex-dispatch-${{ github.event.issue.number || github.event.pull_request.number || inputs.issue_number }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  guard:
+    name: Guard & Round Cap Check (Max 2 Rounds)
+    runs-on: ubuntu-latest
+    permissions:
+      issues: read
+      pull-requests: read
+    outputs:
+      allow: ${{ steps.evaluate.outputs.allow }}
+      mode: ${{ steps.evaluate.outputs.mode }}
+      action: ${{ steps.evaluate.outputs.action }}
+      issue_number: ${{ steps.evaluate.outputs.issue_number }}
+      next_round: ${{ steps.evaluate.outputs.next_round }}
+      limit_reached: ${{ steps.evaluate.outputs.limit_reached }}
+      trigger_label: ${{ steps.evaluate.outputs.trigger_label }}
+    steps:
+      - name: Evaluate actor, isolation mode, and 2-round cap
+        id: evaluate
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const MAX_ROUNDS = 2;
+            const eventName = context.eventName;
+
+            let issueNumber = null;
+            let action = "";
+            let mode = "";
+            let triggerLabel = "";
+
+            if (eventName === "workflow_dispatch") {
+              issueNumber = Number(context.payload.inputs.issue_number);
+              action = context.payload.inputs.mode;
+              mode = action === "implement" ? "write" : "read";
+              triggerLabel = `agent:${action}`;
+            } else {
+              const labelName = context.payload.label?.name || "";
+              issueNumber = context.payload.issue?.number || context.payload.pull_request?.number;
+              triggerLabel = labelName;
+
+              if (labelName === "agent:plan") {
+                action = "plan";
+                mode = "read";
+              } else if (labelName === "agent:review") {
+                action = "review";
+                mode = "read";
+              } else if (labelName === "agent:implement") {
+                action = "implement";
+                mode = "write";
+              } else {
+                core.info(`Ignoring non-dispatch label: ${labelName}`);
+                core.setOutput("allow", "false");
+                core.setOutput("limit_reached", "false");
+                return;
+              }
+            }
+
+            // Restrict agent execution to trusted maintainers/collaborators
+            const actor = context.actor;
+            const { data: perm } = await github.rest.repos.getCollaboratorPermissionLevel({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              username: actor,
+            });
+            const allowedPerms = new Set(["admin", "maintain", "write"]);
+            if (!allowedPerms.has(perm.permission)) {
+              core.warning(`Actor @${actor} has permission '${perm.permission}'; refusing dispatch.`);
+              core.setOutput("allow", "false");
+              core.setOutput("limit_reached", "false");
+              return;
+            }
+
+            const { data: issue } = await github.rest.issues.get({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issueNumber,
+            });
+
+            const existingLabels = new Set((issue.labels || []).map((l) => (typeof l === "string" ? l : l.name)));
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issueNumber,
+              per_page: 100,
+            });
+
+            const roundRegex = /<!--\s*bothq-agent-round:(\d+)\s*-->/g;
+            let completedRounds = 0;
+            for (const c of comments) {
+              const body = c.body || "";
+              let match;
+              while ((match = roundRegex.exec(body)) !== null) {
+                const roundNum = Number(match[1]);
+                if (roundNum > completedRounds) completedRounds = roundNum;
+              }
+            }
+
+            core.setOutput("issue_number", String(issueNumber));
+            core.setOutput("action", action);
+            core.setOutput("mode", mode);
+            core.setOutput("trigger_label", triggerLabel);
+
+            if (existingLabels.has("agent:round-limit") || completedRounds >= MAX_ROUNDS) {
+              core.info(`Round cap reached (${completedRounds}/${MAX_ROUNDS}) for #${issueNumber}.`);
+              core.setOutput("allow", "false");
+              core.setOutput("limit_reached", "true");
+              core.setOutput("next_round", String(completedRounds));
+              return;
+            }
+
+            core.setOutput("allow", "true");
+            core.setOutput("limit_reached", "false");
+            core.setOutput("next_round", String(completedRounds + 1));
+
+  escalate_round_limit:
+    name: Escalate to Human (2-Round Cap Reached)
+    needs: guard
+    if: needs.guard.outputs.limit_reached == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Apply needs-human escalation labels and comment
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const issueNumber = Number("${{ needs.guard.outputs.issue_number }}");
+            const triggerLabel = "${{ needs.guard.outputs.trigger_label }}";
+
+            await github.rest.issues.addLabels({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issueNumber,
+              labels: ["agent:round-limit", "status:needs-human"],
+            });
+
+            if (triggerLabel) {
+              try {
+                await github.rest.issues.removeLabel({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: issueNumber,
+                  name: triggerLabel,
+                });
+              } catch {
+                // Ignore if already removed
+              }
+            }
+
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issueNumber,
+              body: [
+                "### Human Handoff Required (`agent:round-limit`)",
+                "",
+                "This work item has reached the hard **2-round automated agent limit**.",
+                "- Added labels: `agent:round-limit`, `status:needs-human`",
+                "- To resume automated runs after reviewing blockers, remove `agent:round-limit` and re-apply `agent:plan` or `agent:implement`.",
+              ].join("\n"),
+            });
+
+  codex_readonly:
+    name: Codex Read-Only Pass (Plan / Review)
+    needs: guard
+    if: needs.guard.outputs.allow == 'true' && needs.guard.outputs.mode == 'read'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Checkout repository (read-only)
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run Codex in read-only sandbox (BYOK secret)
+        id: run_readonly
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ACTION_KIND: ${{ needs.guard.outputs.action }}
+          ISSUE_NUMBER: ${{ needs.guard.outputs.issue_number }}
+          NEXT_ROUND: ${{ needs.guard.outputs.next_round }}
+        run: |
+          if [ -z "$OPENAI_API_KEY" ]; then
+            cat <<'EOF' > /tmp/codex-output.md
+          `OPENAI_API_KEY` is not configured in this repository's GitHub Actions Secrets (Zero-Key-Custody BYOK).
+
+          Add `OPENAI_API_KEY` in **Settings -> Secrets and variables -> Actions** to enable automated read-only Codex planning/review runs.
+          EOF
+            exit 0
+          fi
+
+          npm install --no-save @openai/codex
+          npx codex exec \
+            --sandbox read-only \
+            "Follow AGENTS.md and .github/agent-rules/codex-rules.md. Perform a read-only ${ACTION_KIND} pass for GitHub item #${ISSUE_NUMBER} (round ${NEXT_ROUND}/2). Do not modify files." \
+            > /tmp/codex-output.md
+
+      - name: Post read-only result with round marker
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require("node:fs");
+            const issueNumber = Number("${{ needs.guard.outputs.issue_number }}");
+            const nextRound = "${{ needs.guard.outputs.next_round }}";
+            const actionKind = "${{ needs.guard.outputs.action }}";
+            const output = fs.existsSync("/tmp/codex-output.md")
+              ? fs.readFileSync("/tmp/codex-output.md", "utf8").slice(0, 60000)
+              : "_No output generated._";
+
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issueNumber,
+              body: [
+                `<!-- bothq-agent-round:${nextRound} -->`,
+                `### BotHQ Codex Read-Only Pass (\`${actionKind}\` · Round ${nextRound}/2)`,
+                "",
+                output,
+              ].join("\n"),
+            });
+
+  codex_write:
+    name: Codex Isolated Write Pass (Implement)
+    needs: guard
+    if: needs.guard.outputs.allow == 'true' && needs.guard.outputs.mode == 'write'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Create isolated feature branch & run Codex
+        id: run_write
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ISSUE_NUMBER: ${{ needs.guard.outputs.issue_number }}
+          NEXT_ROUND: ${{ needs.guard.outputs.next_round }}
+        run: |
+          BRANCH="codex/issue-${ISSUE_NUMBER}-r${NEXT_ROUND}"
+          echo "branch=${BRANCH}" >> "$GITHUB_OUTPUT"
+
+          if [ -z "$OPENAI_API_KEY" ]; then
+            echo "skipped=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          git checkout -b "${BRANCH}"
+          npm install --no-save @openai/codex
+          npx codex exec \
+            --sandbox workspace-write \
+            "Follow AGENTS.md and .github/agent-rules/codex-rules.md strictly. Implement GitHub issue #${ISSUE_NUMBER} (round ${NEXT_ROUND}/2) on branch ${BRANCH}. Run all verification commands before finishing."
+
+          npx prisma validate
+          npx prisma generate
+          npx next typegen && npx tsc --noEmit
+          npx eslint .
+          npx vitest run
+          node scripts/build-deploy.mjs
+
+          if [ -n "$(git status --porcelain)" ]; then
+            git config user.name "bothq-codex[bot]"
+            git config user.email "bothq-codex[bot]@users.noreply.github.com"
+            git add -A
+            git commit -m "feat: automated codex pass for #${ISSUE_NUMBER} (round ${NEXT_ROUND})"
+            git push origin "${BRANCH}"
+            echo "pushed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "pushed=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "skipped=false" >> "$GITHUB_OUTPUT"
+
+      - name: Open PR or report status with round marker
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const issueNumber = Number("${{ needs.guard.outputs.issue_number }}");
+            const nextRound = Number("${{ needs.guard.outputs.next_round }}");
+            const branch = "${{ steps.run_write.outputs.branch }}";
+            const skipped = "${{ steps.run_write.outputs.skipped }}" === "true";
+            const pushed = "${{ steps.run_write.outputs.pushed }}" === "true";
+
+            if (skipped) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issueNumber,
+                body: [
+                  `<!-- bothq-agent-round:${nextRound} -->`,
+                  `### BotHQ Codex Write Pass Skipped (Round ${nextRound}/2)`,
+                  "",
+                  "`OPENAI_API_KEY` is not configured in repository Actions Secrets (Zero-Key-Custody BYOK).",
+                ].join("\n"),
+              });
+              return;
+            }
+
+            let summary = "No file changes were produced during this round.";
+            if (pushed) {
+              const { data: pr } = await github.rest.pulls.create({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                title: `codex: implement #${issueNumber} (round ${nextRound})`,
+                head: branch,
+                base: "main",
+                draft: true,
+                body: `Automated isolated write pass for #${issueNumber} (Round ${nextRound}/2).\n\nCloses #${issueNumber}`,
+              });
+              summary = `Opened draft PR #${pr.number}: ${pr.html_url}`;
+              await github.rest.issues.addLabels({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issueNumber,
+                labels: ["status:in-review"],
+              });
+            }
+
+            if (nextRound >= 2) {
+              await github.rest.issues.addLabels({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issueNumber,
+                labels: ["agent:round-limit", "status:needs-human"],
+              });
+            }
+
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issueNumber,
+              body: [
+                `<!-- bothq-agent-round:${nextRound} -->`,
+                `### BotHQ Codex Isolated Write Pass (Round ${nextRound}/2)`,
+                "",
+                summary,
+                nextRound >= 2 ? "\n> Round 2/2 complete — handed off to human review (`status:needs-human`)." : "",
+              ].join("\n"),
+            });

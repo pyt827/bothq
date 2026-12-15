@@ -1,0 +1,48 @@
+name: Bug Report
+description: Report a defect in BotHQ self-hosted (Vercel + Neon) or Cloud Run deployments.
+title: "[Bug]: "
+labels: ["type:bug", "status:signal-inbox"]
+body:
+  - type: dropdown
+    id: deployment_mode
+    attributes:
+      label: Deployment Mode
+      options:
+        - "selfhost (Vercel + Neon)"
+        - "cloud (Google Cloud Run / Docker)"
+        - "local development"
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and unexpected behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Deploy / run ...
+        2. Open ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: textarea
+    id: health_output
+    attributes:
+      label: GET /api/health Output (redact any secrets)
+      description: Paste the JSON response from `/api/health` if reachable.
+      render: json
+    validations:
+      required: false
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant Logs
+      description: Build logs, runtime errors, or browser console output.
+      render: shell
+    validations:
+      required: false

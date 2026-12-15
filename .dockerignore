@@ -1,0 +1,13 @@
+.git
+.gitignore
+.next
+.vercel
+node_modules
+coverage
+npm-debug.log*
+.DS_Store
+.env
+.env*.local
+README.md
+Dockerfile
+.dockerignore
