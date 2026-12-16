@@ -1,4 +1,5 @@
 import { BoardColumn } from "@prisma/client";
+import type { Metadata } from "next";
 import Link from "next/link";
 import { AppNav } from "@/components/app-nav";
 import {
@@ -14,47 +15,46 @@ import { requireUser } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
+export const metadata: Metadata = {
+  title: "Dashboard",
+  description:
+    "Real-time cross-repository Kanban board for GitHub Issues, Pull Requests, and coding agents.",
+};
+
 const KANBAN_COLUMNS: ReadonlyArray<{
   key: BoardColumn;
   title: string;
-  accentClass: string;
-  dotClass: string;
+  dotColor: string;
 }> = [
   {
     key: BoardColumn.TRIAGE,
     title: "Triage",
-    accentClass: "border-slate-800/90",
-    dotClass: "bg-sky-400",
+    dotColor: "var(--neutral-dot)",
   },
   {
     key: BoardColumn.READY,
     title: "Ready",
-    accentClass: "border-emerald-500/20",
-    dotClass: "bg-emerald-400",
+    dotColor: "var(--success-dot)",
   },
   {
     key: BoardColumn.IN_PROGRESS,
     title: "In Progress",
-    accentClass: "border-cyan-500/25",
-    dotClass: "bg-cyan-400",
+    dotColor: "var(--info-dot)",
   },
   {
     key: BoardColumn.IN_REVIEW,
     title: "In Review",
-    accentClass: "border-violet-500/25",
-    dotClass: "bg-violet-400",
+    dotColor: "var(--warning-dot)",
   },
   {
     key: BoardColumn.NEEDS_HUMAN,
     title: "Needs Human",
-    accentClass: "border-rose-500/30",
-    dotClass: "bg-rose-400",
+    dotColor: "var(--danger-dot)",
   },
   {
     key: BoardColumn.DONE,
     title: "Done",
-    accentClass: "border-slate-800/80",
-    dotClass: "bg-slate-500",
+    dotColor: "var(--neutral-dot)",
   },
 ];
 
@@ -160,13 +160,12 @@ export default async function DashboardPage({
   const columnViews: KanbanColumnView[] = KANBAN_COLUMNS.map((col) => ({
     key: col.key,
     title: col.title,
-    accentClass: col.accentClass,
-    dotClass: col.dotClass,
+    dotColor: col.dotColor,
     items: byColumn.get(col.key) ?? [],
   }));
 
   return (
-    <div className="min-h-screen bg-[#060a12] text-slate-100">
+    <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)]">
       <AppNav
         active="dashboard"
         signalsCount={totalSignalsCount}
@@ -179,75 +178,104 @@ export default async function DashboardPage({
       />
 
       <main className="mx-auto flex max-w-[1440px] flex-col gap-6 px-5 py-7 sm:px-8">
-        {/* Top summary stats */}
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <div>
+            <h1 className="text-xl font-semibold tracking-[-0.025em] text-[var(--text-primary)]">
+              Control Plane Board
+            </h1>
+            <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+              Live status across connected repositories. Click any card to open
+              the Bot conversation drawer.
+            </p>
+          </div>
+        </div>
+
+        {/* Top 5 KPI Cards */}
         <section
           aria-label="Control plane summary"
-          className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5"
+          className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-5"
         >
-          <div className="rounded-2xl border border-slate-800/90 bg-slate-950/75 p-4">
-            <span className="font-mono text-[11px] uppercase tracking-wider text-slate-400">
+          <div className="surface-card rounded-xl p-4">
+            <span className="text-xs font-medium text-[var(--text-muted)]">
               Connected Repos
             </span>
-            <div className="mt-2 font-mono text-2xl font-bold text-white">
+            <div className="mt-2 font-mono text-2xl font-semibold tracking-tight text-[var(--text-primary)] tabular-nums">
               {repos.length}
             </div>
-            <p className="mt-1 text-[11px] text-slate-500">
+            <p className="mt-1 text-[11px] text-[var(--text-muted)]">
               {user.planTier === "FREE"
-                ? "Free tier · MVP preview"
+                ? "Free tier · All synced repos"
                 : `${user.planTier} workspace`}
             </p>
           </div>
 
-          <div className="rounded-2xl border border-cyan-500/20 bg-slate-950/75 p-4">
-            <span className="font-mono text-[11px] uppercase tracking-wider text-cyan-400">
+          <div className="surface-card rounded-xl p-4">
+            <span className="text-xs font-medium text-[var(--text-muted)]">
               In Progress
             </span>
-            <div className="mt-2 font-mono text-2xl font-bold text-white">
+            <div className="mt-2 font-mono text-2xl font-semibold tracking-tight text-[var(--text-primary)] tabular-nums">
               {inProgressCount}
             </div>
-            <p className="mt-1 text-[11px] text-slate-500">Active agent work</p>
+            <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+              Active agent execution
+            </p>
           </div>
 
-          <div className="rounded-2xl border border-violet-500/20 bg-slate-950/75 p-4">
-            <span className="font-mono text-[11px] uppercase tracking-wider text-violet-300">
+          <div className="surface-card rounded-xl p-4">
+            <span className="text-xs font-medium text-[var(--text-muted)]">
               In Review
             </span>
-            <div className="mt-2 font-mono text-2xl font-bold text-white">
+            <div className="mt-2 font-mono text-2xl font-semibold tracking-tight text-[var(--text-primary)] tabular-nums">
               {inReviewCount}
             </div>
-            <p className="mt-1 text-[11px] text-slate-500">
+            <p className="mt-1 text-[11px] text-[var(--text-muted)]">
               Open PRs &amp; review queue
             </p>
           </div>
 
-          <div className="rounded-2xl border border-rose-500/25 bg-slate-950/75 p-4">
-            <span className="font-mono text-[11px] uppercase tracking-wider text-rose-300">
-              Needs Human
-            </span>
-            <div className="mt-2 font-mono text-2xl font-bold text-white">
+          <div className="surface-card rounded-xl p-4">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-[var(--text-muted)]">
+                Needs Human
+              </span>
+              {needsHumanCount > 0 ? (
+                <span className="badge-danger rounded-full px-2 py-0.5 text-[10px] font-medium">
+                  Attention
+                </span>
+              ) : null}
+            </div>
+            <div
+              className="mt-2 font-mono text-2xl font-semibold tracking-tight tabular-nums"
+              style={{
+                color:
+                  needsHumanCount > 0
+                    ? "var(--danger-fg)"
+                    : "var(--text-primary)",
+              }}
+            >
               {needsHumanCount}
             </div>
-            <p className="mt-1 text-[11px] text-slate-500">
+            <p className="mt-1 text-[11px] text-[var(--text-muted)]">
               Escalated or round-limit
             </p>
           </div>
 
           <Link
             href="/signals"
-            className="group rounded-2xl border border-slate-800/90 bg-slate-950/75 p-4 transition hover:border-cyan-500/40"
+            className="surface-card-interactive group rounded-xl p-4"
           >
             <div className="flex items-center justify-between">
-              <span className="font-mono text-[11px] uppercase tracking-wider text-slate-400 group-hover:text-cyan-300">
+              <span className="text-xs font-medium text-[var(--text-muted)] group-hover:text-[var(--text-primary)]">
                 Signals Inbox
               </span>
-              <span className="font-mono text-xs text-slate-500 group-hover:text-cyan-300">
+              <span className="font-mono text-xs text-[var(--text-muted)] transition group-hover:text-[var(--text-primary)]">
                 →
               </span>
             </div>
-            <div className="mt-2 font-mono text-2xl font-bold text-white">
+            <div className="mt-2 font-mono text-2xl font-semibold tracking-tight text-[var(--text-primary)] tabular-nums">
               {filteredSignalsCount}
             </div>
-            <p className="mt-1 text-[11px] text-slate-500">
+            <p className="mt-1 text-[11px] text-[var(--text-muted)]">
               Intel &amp; traffic reports
             </p>
           </Link>
@@ -262,14 +290,14 @@ export default async function DashboardPage({
 
         {/* Empty state or interactive 6-column Kanban */}
         {repos.length === 0 ? (
-          <section className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-700/80 bg-slate-950/60 px-6 py-16 text-center">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-cyan-500/30 bg-cyan-500/10 font-mono text-sm font-bold text-cyan-300">
+          <section className="surface-card flex flex-col items-center justify-center rounded-2xl px-6 py-16 text-center">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--bg-subtle)] font-mono text-xs font-semibold text-[var(--text-secondary)]">
               GH
             </div>
-            <h2 className="mt-4 text-lg font-semibold text-white">
+            <h2 className="mt-4 text-base font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
               Connect your first GitHub repository
             </h2>
-            <p className="mt-2 max-w-md text-xs leading-6 text-slate-400">
+            <p className="mt-2 max-w-md text-xs leading-6 text-[var(--text-secondary)]">
               Install the BotHQ GitHub App on one or more repositories (such as
               your web app or backend repo) to automatically sync Issues, Pull
               Requests, Workflow Runs, and Signals in real time. Zero API keys
@@ -278,7 +306,7 @@ export default async function DashboardPage({
             {installUrl ? (
               <a
                 href={installUrl}
-                className="mt-6 inline-flex items-center gap-2 rounded-xl border border-cyan-400/50 bg-cyan-500/20 px-5 py-2.5 text-sm font-semibold text-cyan-100 transition hover:bg-cyan-500/30"
+                className="btn-primary mt-6 inline-flex items-center gap-2 rounded-lg px-5 py-2.5 text-xs font-semibold"
               >
                 + Connect GitHub Repos →
               </a>

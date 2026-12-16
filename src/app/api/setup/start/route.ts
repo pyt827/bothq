@@ -55,33 +55,37 @@ export async function POST(request: Request) {
         display: flex;
         align-items: center;
         justify-content: center;
-        background: #060a12;
-        color: #e5edf8;
+        background: #F6F7F9;
+        color: #0F172A;
         font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
       }
       .card {
         max-width: 420px;
         padding: 24px 28px;
         border-radius: 16px;
-        border: 1px solid rgba(51, 65, 85, 0.8);
-        background: rgba(15, 23, 42, 0.75);
+        border: 1px solid rgba(15, 23, 42, 0.08);
+        background: #FFFFFF;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 14px rgba(15, 23, 42, 0.03);
         text-align: center;
       }
       button {
         margin-top: 16px;
         padding: 10px 18px;
-        border-radius: 10px;
-        border: 1px solid rgba(34, 211, 238, 0.4);
-        background: rgba(6, 182, 212, 0.18);
-        color: #a5f3fc;
+        border-radius: 8px;
+        border: 1px solid transparent;
+        background: #111827;
+        color: #FFFFFF;
         font-weight: 600;
         cursor: pointer;
+      }
+      button:hover {
+        background: #1E293B;
       }
     </style>
   </head>
   <body>
     <div class="card">
-      <p style="margin:0;font-size:14px;color:#94a3b8;">Redirecting to GitHub to create <strong>${escapeHtmlAttribute(manifest.name)}</strong>…</p>
+      <p style="margin:0;font-size:14px;color:#475569;">Redirecting to GitHub to create <strong style="color:#0F172A;">${escapeHtmlAttribute(manifest.name)}</strong>…</p>
       <form id="manifest-form" method="post" action="${escapeHtmlAttribute(actionUrl)}">
         <input type="hidden" name="manifest" value="${manifestJson}" />
         <button type="submit">Continue to GitHub →</button>

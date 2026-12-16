@@ -1,5 +1,6 @@
 /* eslint-disable @next/next/no-img-element */
 import Link from "next/link";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 interface AppNavProps {
   active: "dashboard" | "signals" | "repos" | "fleet" | "alerts";
@@ -15,42 +16,32 @@ interface AppNavProps {
 export function AppNav({ active, signalsCount, user }: AppNavProps) {
   function navClass(isActive: boolean): string {
     return isActive
-      ? "rounded-lg border border-cyan-500/35 bg-cyan-500/15 px-3 py-1.5 text-xs font-medium text-cyan-200 transition"
-      : "rounded-lg border border-transparent px-3 py-1.5 text-xs font-medium text-slate-400 transition hover:bg-slate-900 hover:text-slate-100";
+      ? "relative inline-flex items-center gap-1.5 rounded-lg bg-[var(--bg-subtle)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)]"
+      : "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]";
   }
 
   return (
-    <header className="sticky top-0 z-20 border-b border-slate-800/80 bg-[#060a12]/90 backdrop-blur">
-      <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-4 px-5 py-3.5 sm:px-8">
+    <header className="sticky top-0 z-20 border-b border-[var(--border-subtle)] bg-[var(--bg-nav)] backdrop-blur-md">
+      <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-4 px-5 py-3 sm:px-8">
         <div className="flex flex-wrap items-center gap-6">
           <Link href="/" className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-cyan-500/30 bg-cyan-500/10 font-mono text-xs font-bold text-cyan-300">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--btn-primary-bg)] font-mono text-xs font-semibold tracking-tight text-[var(--btn-primary-fg)]">
               BH
             </span>
-            <div className="leading-tight">
-              <span className="block text-sm font-semibold tracking-tight text-white">
-                BotHQ
-              </span>
-              <span className="block font-mono text-[10px] text-slate-400">
-                Control Plane
-              </span>
-            </div>
+            <span className="text-sm font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
+              BotHQ
+            </span>
           </Link>
 
-          <nav aria-label="Primary" className="flex flex-wrap items-center gap-1.5">
+          <nav aria-label="Primary" className="flex flex-wrap items-center gap-1">
             <Link href="/dashboard" className={navClass(active === "dashboard")}>
               Dashboard
             </Link>
-            <Link
-              href="/signals"
-              className={`inline-flex items-center gap-2 ${navClass(active === "signals")}`}
-            >
+            <Link href="/signals" className={navClass(active === "signals")}>
               <span>Signals</span>
               <span
-                className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] ${
-                  signalsCount > 0
-                    ? "bg-cyan-500/20 text-cyan-200"
-                    : "bg-slate-800 text-slate-400"
+                className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] tabular-nums ${
+                  signalsCount > 0 ? "badge-info" : "badge-neutral"
                 }`}
               >
                 {signalsCount}
@@ -68,30 +59,32 @@ export function AppNav({ active, signalsCount, user }: AppNavProps) {
           </nav>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="flex items-center gap-2.5 rounded-xl border border-slate-800 bg-slate-900/70 px-3 py-1.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <ThemeToggle />
+
+          <div className="flex items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1">
             {user.avatarUrl ? (
               <img
                 src={user.avatarUrl}
                 alt={user.login}
-                className="h-6 w-6 rounded-full border border-slate-700 object-cover"
+                className="h-5 w-5 rounded-full object-cover"
               />
             ) : (
-              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-slate-800 font-mono text-[10px] text-slate-300">
+              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[var(--bg-subtle)] font-mono text-[10px] font-medium text-[var(--text-secondary)]">
                 {user.login.slice(0, 2).toUpperCase()}
               </span>
             )}
-            <span className="font-mono text-xs text-slate-200">
+            <span className="font-mono text-xs font-medium text-[var(--text-primary)]">
               @{user.login}
             </span>
-            <span className="rounded border border-slate-700 bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
+            <span className="badge-neutral rounded px-1.5 py-0.5 font-mono text-[10px]">
               {user.planTier}
             </span>
           </div>
 
           <a
             href="/api/auth/github?prompt=select_account"
-            className="rounded-lg border border-slate-800 bg-slate-900/80 px-3 py-1.5 font-mono text-xs text-slate-300 transition hover:border-cyan-500/40 hover:text-cyan-200"
+            className="btn-secondary rounded-lg px-2.5 py-1.5 text-xs font-medium"
           >
             Switch account
           </a>
@@ -99,7 +92,7 @@ export function AppNav({ active, signalsCount, user }: AppNavProps) {
           <form method="POST" action="/api/auth/logout">
             <button
               type="submit"
-              className="rounded-lg border border-slate-800 bg-slate-900/80 px-3 py-1.5 font-mono text-xs text-slate-300 transition hover:border-rose-500/40 hover:text-rose-200"
+              className="btn-ghost rounded-lg px-2.5 py-1.5 text-xs font-medium"
             >
               Logout
             </button>

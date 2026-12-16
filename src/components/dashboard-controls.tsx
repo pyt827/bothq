@@ -101,7 +101,7 @@ export function DashboardControls({
             id="repo-filter"
             value={selectedRepoId}
             onChange={(e) => handleRepoChange(e.target.value)}
-            className="rounded-xl border border-slate-800 bg-slate-900/90 px-3.5 py-2 font-mono text-xs text-slate-200 outline-none transition focus:border-cyan-500/60"
+            className="input-field rounded-lg px-3 py-2 font-mono text-xs"
           >
             <option value="">All Repositories ({repos.length})</option>
             {repos.map((repo) => (
@@ -115,23 +115,26 @@ export function DashboardControls({
             type="button"
             disabled={syncing || repos.length === 0}
             onClick={handleSyncNow}
-            className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900/90 px-3.5 py-2 font-mono text-xs font-medium text-slate-200 transition hover:border-cyan-500/40 hover:text-cyan-200 disabled:cursor-not-allowed disabled:opacity-50"
+            className="btn-secondary inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-50"
           >
             <span
-              className={`inline-block h-2 w-2 rounded-full ${
-                syncing ? "animate-pulse bg-cyan-400" : "bg-emerald-400"
-              }`}
+              className={`h-1.5 w-1.5 rounded-full ${syncing ? "animate-pulse" : ""}`}
+              style={{
+                backgroundColor: syncing
+                  ? "var(--info-dot)"
+                  : "var(--success-dot)",
+              }}
             />
             {syncing ? "Syncing…" : "Sync Now"}
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           {repos.length > 0 ? (
             <button
               type="button"
               onClick={() => setComposerOpen(true)}
-              className="inline-flex items-center gap-2 rounded-xl border border-emerald-400/50 bg-emerald-500/15 px-4 py-2 text-xs font-semibold text-emerald-100 transition hover:bg-emerald-500/25"
+              className="btn-primary inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold"
             >
               + New Agent Task
             </button>
@@ -140,7 +143,7 @@ export function DashboardControls({
           {installUrl ? (
             <a
               href={installUrl}
-              className="inline-flex items-center gap-2 rounded-xl border border-cyan-400/40 bg-cyan-500/15 px-4 py-2 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-500/25"
+              className="btn-secondary inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-medium"
             >
               + Connect GitHub Repos
             </a>
@@ -149,12 +152,12 @@ export function DashboardControls({
       </div>
 
       {syncMessage ? (
-        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2 font-mono text-xs text-emerald-200">
+        <div className="badge-success rounded-lg px-3.5 py-2 font-mono text-xs">
           ✓ {syncMessage}
         </div>
       ) : null}
       {syncError ? (
-        <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2 font-mono text-xs text-rose-200">
+        <div className="badge-danger rounded-lg px-3.5 py-2 font-mono text-xs">
           {syncError}
         </div>
       ) : null}

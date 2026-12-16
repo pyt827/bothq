@@ -65,19 +65,21 @@ export function SetupEnvPanel({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-5">
+      <div className="badge-success flex flex-wrap items-center justify-between gap-4 rounded-2xl p-5">
         <div className="space-y-1">
-          <p className="font-mono text-xs uppercase tracking-wider text-emerald-300">
+          <p className="font-mono text-[11px] font-semibold uppercase tracking-wider">
             GitHub App Created · Not Stored in Database or Logs
           </p>
-          <h2 className="text-lg font-semibold text-white">
+          <h1 className="text-xl font-bold tracking-[-0.025em] text-[var(--text-primary)]">
             Copy these 8 environment variables before leaving this page
-          </h2>
-          <p className="text-xs leading-5 text-emerald-100/80">
+          </h1>
+          <p className="text-xs leading-5">
             BotHQ does not persist these credentials in Postgres. Once you save
             them into Cloud Run or Vercel and redeploy,{" "}
-            <code className="rounded bg-black/30 px-1 py-0.5">/setup</code> will
-            automatically lock and return HTTP 404.
+            <code className="rounded border border-[var(--success-border)] bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--text-primary)]">
+              /setup
+            </code>{" "}
+            will automatically lock and return HTTP 404.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
@@ -86,7 +88,7 @@ export function SetupEnvPanel({
               href={appHtmlUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="rounded-lg border border-emerald-400/30 bg-black/30 px-3 py-2 font-mono text-xs text-emerald-200 transition hover:border-emerald-300"
+              className="btn-secondary rounded-lg px-3 py-2 font-mono text-xs font-medium"
             >
               Open @{appSlug} on GitHub ↗
             </a>
@@ -94,7 +96,7 @@ export function SetupEnvPanel({
           <button
             type="button"
             onClick={copyEnvBlock}
-            className="rounded-lg border border-cyan-400/40 bg-cyan-500/20 px-4 py-2 font-mono text-xs font-semibold text-cyan-100 transition hover:bg-cyan-500/30"
+            className="btn-primary rounded-lg px-4 py-2 font-mono text-xs font-semibold"
           >
             {copiedAll ? "✓ Copied full .env block" : "Copy full .env block"}
           </button>
@@ -102,7 +104,7 @@ export function SetupEnvPanel({
       </div>
 
       {/* Individual env entries */}
-      <div className="divide-y divide-slate-800/80 overflow-hidden rounded-2xl border border-slate-800/90 bg-slate-950/80">
+      <div className="surface-card divide-y divide-[var(--border-subtle)] overflow-hidden rounded-2xl">
         {entries.map((entry) => {
           const isVisible = !entry.sensitive || Boolean(revealed[entry.key]);
           const displayValue = isVisible ? entry.value : maskValue(entry.value);
@@ -111,23 +113,23 @@ export function SetupEnvPanel({
           return (
             <div
               key={entry.key}
-              className="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between"
+              className="flex flex-col gap-2.5 p-4 sm:flex-row sm:items-center sm:justify-between"
             >
-              <div className="min-w-0 flex-1 space-y-1">
+              <div className="min-w-0 flex-1 space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <code className="font-mono text-xs font-semibold text-cyan-300">
+                  <code className="font-mono text-xs font-semibold text-[var(--accent-fg)]">
                     {entry.key}
                   </code>
                   {entry.sensitive ? (
-                    <span className="rounded bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] text-amber-300">
+                    <span className="badge-warning rounded px-1.5 py-0.5 font-mono text-[10px] font-medium">
                       SECRET
                     </span>
                   ) : null}
-                  <span className="text-[11px] text-slate-500">
+                  <span className="text-[11px] text-[var(--text-muted)]">
                     {entry.hint}
                   </span>
                 </div>
-                <div className="overflow-x-auto rounded-lg border border-slate-800/80 bg-[#050810] px-3 py-2 font-mono text-xs text-slate-200">
+                <div className="overflow-x-auto rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 font-mono text-xs text-[var(--text-primary)]">
                   <span className="break-all">{displayValue}</span>
                 </div>
               </div>
@@ -137,7 +139,7 @@ export function SetupEnvPanel({
                   <button
                     type="button"
                     onClick={() => toggleReveal(entry.key)}
-                    className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 font-mono text-xs text-slate-300 transition hover:border-slate-500 hover:text-white"
+                    className="btn-secondary rounded-lg px-3 py-1.5 font-mono text-xs font-medium"
                   >
                     {isVisible ? "Hide" : "Reveal"}
                   </button>
@@ -145,7 +147,7 @@ export function SetupEnvPanel({
                 <button
                   type="button"
                   onClick={() => copySingle(entry.key, entry.value)}
-                  className="rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-3 py-1.5 font-mono text-xs text-cyan-200 transition hover:bg-cyan-500/20"
+                  className="btn-info-soft rounded-lg px-3 py-1.5 font-mono text-xs font-medium"
                 >
                   {isCopied ? "✓ Copied" : "Copy"}
                 </button>
@@ -157,36 +159,75 @@ export function SetupEnvPanel({
 
       {/* Cloud Run & Vercel instructions */}
       <div className="grid gap-4 md:grid-cols-2">
-        <div className="rounded-2xl border border-slate-800/90 bg-slate-950/70 p-5">
-          <h3 className="font-mono text-xs uppercase tracking-wider text-cyan-400">
+        <div className="surface-card rounded-2xl p-5">
+          <h2 className="font-mono text-[11px] font-medium uppercase tracking-wider text-[var(--accent-fg)]">
             Google Cloud Run Instructions
-          </h3>
-          <ol className="mt-3 space-y-2 text-xs leading-5 text-slate-300">
+          </h2>
+          <ol className="mt-3 space-y-2 text-xs leading-5 text-[var(--text-secondary)]">
             <li>
-              1. Open <strong>Cloud Run → your BotHQ service → Edit &amp; deploy new revision</strong>.
+              1. Open{" "}
+              <strong className="text-[var(--text-primary)]">
+                Cloud Run → your BotHQ service → Edit &amp; deploy new revision
+              </strong>
+              .
             </li>
             <li>
-              2. Under <strong>Variables &amp; Secrets</strong>, add all 8 environment variables above (or store the sensitive ones in Secret Manager and mount them under the exact same env names).
+              2. Under{" "}
+              <strong className="text-[var(--text-primary)]">
+                Variables &amp; Secrets
+              </strong>
+              , add all 8 environment variables above (or store the sensitive
+              ones in Secret Manager and mount them under the exact same env
+              names).
             </li>
             <li>
-              3. Click <strong>Deploy</strong>. Once the revision serves traffic, <code className="text-slate-200">/setup</code> returns 404 and <strong>Sign in with GitHub</strong> activates on <code className="text-slate-200">/</code>.
+              3. Click{" "}
+              <strong className="text-[var(--text-primary)]">Deploy</strong>.
+              Once the revision serves traffic,{" "}
+              <code className="font-mono text-[var(--text-primary)]">
+                /setup
+              </code>{" "}
+              returns 404 and{" "}
+              <strong className="text-[var(--text-primary)]">
+                Sign in with GitHub
+              </strong>{" "}
+              activates on{" "}
+              <code className="font-mono text-[var(--text-primary)]">/</code>.
             </li>
           </ol>
         </div>
 
-        <div className="rounded-2xl border border-slate-800/90 bg-slate-950/70 p-5">
-          <h3 className="font-mono text-xs uppercase tracking-wider text-slate-400">
+        <div className="surface-card rounded-2xl p-5">
+          <h2 className="font-mono text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
             Vercel / Local Self-Host Instructions
-          </h3>
-          <ol className="mt-3 space-y-2 text-xs leading-5 text-slate-300">
+          </h2>
+          <ol className="mt-3 space-y-2 text-xs leading-5 text-[var(--text-secondary)]">
             <li>
-              1. On Vercel: open <strong>Project Settings → Environment Variables</strong>, click <strong>Paste .env</strong>, and paste the full copied block above.
+              1. On Vercel: open{" "}
+              <strong className="text-[var(--text-primary)]">
+                Project Settings → Environment Variables
+              </strong>
+              , click{" "}
+              <strong className="text-[var(--text-primary)]">Paste .env</strong>
+              , and paste the full copied block above.
             </li>
             <li>
-              2. Trigger a redeploy (or restart <code className="text-slate-200">npm run dev</code> locally after pasting into <code className="text-slate-200">.env</code>).
+              2. Trigger a redeploy (or restart{" "}
+              <code className="font-mono text-[var(--text-primary)]">
+                npm run dev
+              </code>{" "}
+              locally after pasting into{" "}
+              <code className="font-mono text-[var(--text-primary)]">.env</code>
+              ).
             </li>
             <li>
-              3. Visit <code className="text-slate-200">/</code> and click <strong>Sign in with GitHub</strong> to connect repositories and sync your board.
+              3. Visit{" "}
+              <code className="font-mono text-[var(--text-primary)]">/</code>{" "}
+              and click{" "}
+              <strong className="text-[var(--text-primary)]">
+                Sign in with GitHub
+              </strong>{" "}
+              to connect repositories and sync your board.
             </li>
           </ol>
         </div>

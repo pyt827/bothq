@@ -1,5 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
+import type { Metadata } from "next";
 import Link from "next/link";
+import { ThemeToggle } from "@/components/theme-toggle";
 import {
   getMissingGithubConfigKeys,
   isGithubAppConfigured,
@@ -9,58 +11,11 @@ import { getCurrentUser } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
-const CORE_TABLES = [
-  "User",
-  "GithubInstallation",
-  "ManagedRepo",
-  "WorkItem",
-  "AgentRun",
-  "ModelCatalog",
-  "AlertRule",
-  "WebhookDelivery",
-] as const;
-
-const BOARD_COLUMNS = [
-  "SIGNAL_INBOX",
-  "TRIAGE",
-  "READY",
-  "IN_PROGRESS",
-  "IN_REVIEW",
-  "NEEDS_HUMAN",
-  "DONE",
-] as const;
-
-function getDbBadge(db: "connected" | "unconfigured" | "error") {
-  if (db === "connected") {
-    return {
-      label: "Connected (Neon / Postgres)",
-      pill: "LIVE · DB CONNECTED",
-      dotClass: "bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.8)]",
-      badgeClass:
-        "border-emerald-500/30 bg-emerald-500/10 text-emerald-300",
-      description:
-        "Runtime Prisma 7 pool (@prisma/adapter-pg + pg.Pool) verified against public schema.",
-    };
-  }
-  if (db === "unconfigured") {
-    return {
-      label: "Unconfigured (Safe Fallback)",
-      pill: "STANDBY · DB UNCONFIGURED",
-      dotClass: "bg-amber-400 shadow-[0_0_10px_rgba(251,191,36,0.75)]",
-      badgeClass: "border-amber-500/30 bg-amber-500/10 text-amber-300",
-      description:
-        "Set DATABASE_URL (or deploy with Vercel + Neon Marketplace) to connect PostgreSQL automatically.",
-    };
-  }
-  return {
-    label: "Connection Error",
-    pill: "DEGRADED · DB ERROR",
-    dotClass: "bg-rose-400 shadow-[0_0_10px_rgba(251,113,133,0.8)]",
-    badgeClass: "border-rose-500/30 bg-rose-500/10 text-rose-300",
-    description:
-      "DATABASE_URL is set, but the health probe could not reach PostgreSQL. Check credentials and SSL settings.",
-  };
-}
+export const metadata: Metadata = {
+  title: "BotHQ — Multi-Agent Control Plane for GitHub",
+  description:
+    "Coordinate Codex, Claude Code, Gemini CLI, and custom agents across GitHub repositories with zero API-key custody.",
+};
 
 function getAuthErrorDetails(code: string): {
   title: string;
@@ -71,7 +26,7 @@ function getAuthErrorDetails(code: string): {
       return {
         title: "GitHub sign-in state verification failed",
         description:
-          "Your temporary OAuth state cookie was missing, expired, or did not match the callback. Ensure first-party cookies are allowed and retry signing in.",
+          "Your temporary OAuth state cookie was missing, expired, or did not match the callback. Ensure first-party cookies are enabled and try again.",
       };
     case "oauth_denied":
       return {
@@ -83,13 +38,13 @@ function getAuthErrorDetails(code: string): {
       return {
         title: "Missing GitHub authorization code",
         description:
-          "The OAuth callback arrived without an authorization code. Please start a fresh sign-in request.",
+          "The OAuth callback arrived without an authorization code. Please start a fresh sign-in.",
       };
     case "callback_failed":
       return {
         title: "Could not complete GitHub sign-in",
         description:
-          "An unexpected error occurred while exchanging your GitHub authorization code or syncing your profile. Please try again.",
+          "An unexpected error occurred while exchanging your authorization code or syncing your account. Please retry.",
       };
     default:
       return {
@@ -99,6 +54,27 @@ function getAuthErrorDetails(code: string): {
       };
   }
 }
+
+const CAPABILITIES = [
+  {
+    eyebrow: "SECURITY",
+    title: "Zero-Key Custody",
+    description:
+      "BotHQ never requests GitHub Secrets permissions and never persists user LLM API keys. Agents execute inside your own GitHub Actions runners using your own secrets, while BotHQ manages only non-sensitive variables and pull requests.",
+  },
+  {
+    eyebrow: "ORCHESTRATION",
+    title: "Agent-Agnostic Control",
+    description:
+      "Direct Codex, Claude Code, Gemini CLI, or custom agents from one cross-repository board. Inspect live threads, run quick commands, enforce a 2-round automation cap, and bulk-upgrade models across your fleet.",
+  },
+  {
+    eyebrow: "WORKFLOW",
+    title: "Signal-to-Ship Loop",
+    description:
+      "Capture automated intel and traffic reports in the Signal Inbox, promote high-priority signals into scoped Agent Tasks with visual Allowed Files selection, review PRs in real time, and route circuit-breaker alerts to Discord, Slack, or Telegram.",
+  },
+] as const;
 
 interface HomePageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -119,50 +95,44 @@ export default async function HomePage({ searchParams }: HomePageProps) {
     : "/api/auth/github";
   const githubConfigured = isGithubAppConfigured();
   const missingKeys = githubConfigured ? [] : getMissingGithubConfigKeys();
-  const dbMeta = getDbBadge(health.db);
-  const schemaReady = health.tablesCount >= EXPECTED_TABLES_COUNT;
+
+  const statusDotColor =
+    health.db === "connected"
+      ? "var(--success-dot)"
+      : health.db === "unconfigured"
+        ? "var(--warning-dot)"
+        : "var(--danger-dot)";
+
+  const statusSummary =
+    health.db === "connected"
+      ? `All systems operational · Postgres Connected (${health.tablesCount}/${EXPECTED_TABLES_COUNT})`
+      : health.db === "unconfigured"
+        ? "Standby mode · Postgres Unconfigured"
+        : "Degraded · Postgres Connection Error";
+
+  const modeLabel = health.mode === "cloud" ? "Cloud" : "Self-Host";
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-[#060a12] text-slate-100">
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,_rgba(14,165,233,0.12),_transparent_55%),linear-gradient(to_right,rgba(148,163,184,0.04)_1px,transparent_1px),linear-gradient(to_bottom,rgba(148,163,184,0.04)_1px,transparent_1px)] bg-[size:100%_100%,36px_36px,36px_36px]"
-      />
-
-      <main className="relative mx-auto flex max-w-5xl flex-col gap-8 px-6 py-10 sm:px-8 lg:py-14">
-        {/* Top bar */}
-        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800/80 pb-6">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-cyan-500/30 bg-cyan-500/10 font-mono text-sm font-bold text-cyan-300">
+    <div className="flex min-h-screen flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+      {/* Minimal Top Navigation */}
+      <header className="sticky top-0 z-20 border-b border-[var(--border-subtle)] bg-[var(--bg-nav)] backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-3.5 sm:px-8">
+          <Link href="/" className="flex items-center gap-2.5">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--btn-primary-bg)] font-mono text-xs font-semibold text-[var(--btn-primary-fg)]">
               BH
-            </div>
-            <div>
-              <div className="flex items-center gap-2.5">
-                <span className="text-lg font-semibold tracking-tight text-white">
-                  BotHQ
-                </span>
-                <span className="rounded-md border border-slate-700/80 bg-slate-900 px-2 py-0.5 font-mono text-[11px] text-slate-400">
-                  Control Plane
-                </span>
-              </div>
-              <p className="text-xs text-slate-400">
-                Zero-Key-Custody · Agent-Agnostic Multi-Agent Control Plane
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3">
-            <span
-              className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 font-mono text-xs font-medium ${dbMeta.badgeClass}`}
-            >
-              <span className={`h-2 w-2 rounded-full ${dbMeta.dotClass}`} />
-              {dbMeta.pill}
             </span>
+            <span className="text-sm font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
+              BotHQ
+            </span>
+          </Link>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <ThemeToggle />
 
             {githubConfigured ? (
               user ? (
-                <div className="flex items-center gap-2.5">
-                  <div className="flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/80 px-2.5 py-1.5">
+                <>
+                  <div className="flex items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1">
                     {user.avatarUrl ? (
                       <img
                         src={user.avatarUrl}
@@ -170,153 +140,170 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                         className="h-5 w-5 rounded-full object-cover"
                       />
                     ) : null}
-                    <span className="font-mono text-xs text-slate-200">
+                    <span className="font-mono text-xs font-medium text-[var(--text-primary)]">
                       @{user.login}
                     </span>
                   </div>
                   <a
                     href="/api/auth/github?prompt=select_account"
-                    className="rounded-lg border border-slate-800 bg-slate-900/80 px-3 py-1.5 font-mono text-xs text-slate-300 transition hover:border-cyan-500/40 hover:text-cyan-200"
+                    className="btn-secondary rounded-lg px-3 py-1.5 text-xs font-medium"
                   >
                     Switch account
                   </a>
                   <Link
                     href="/dashboard"
-                    className="rounded-lg border border-cyan-400/50 bg-cyan-500/20 px-3.5 py-1.5 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-500/30"
+                    className="btn-primary rounded-lg px-3.5 py-1.5 text-xs font-semibold"
                   >
                     Open Dashboard →
                   </Link>
-                </div>
+                </>
               ) : (
-                <div className="flex items-center gap-2">
-                  <a
-                    href={signInHref}
-                    className="rounded-lg border border-cyan-400/50 bg-cyan-500/20 px-3.5 py-1.5 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-500/30"
-                  >
-                    Sign in with GitHub
-                  </a>
+                <>
                   <a
                     href="/api/auth/github?prompt=select_account"
-                    className="rounded-lg border border-slate-800 bg-slate-900/80 px-3 py-1.5 font-mono text-xs text-slate-300 transition hover:border-cyan-500/40 hover:text-cyan-200"
+                    className="btn-ghost rounded-lg px-3 py-1.5 text-xs font-medium"
                   >
                     Switch account
                   </a>
-                </div>
+                  <a
+                    href={signInHref}
+                    className="btn-primary rounded-lg px-4 py-1.5 text-xs font-semibold"
+                  >
+                    Sign in with GitHub
+                  </a>
+                </>
               )
             ) : (
               <Link
                 href="/setup"
-                className="rounded-lg border border-amber-400/40 bg-amber-500/15 px-3.5 py-1.5 font-mono text-xs font-semibold text-amber-200 transition hover:bg-amber-500/25"
+                className="btn-primary rounded-lg px-4 py-1.5 text-xs font-semibold"
               >
-                Initialize GitHub App (/setup) →
+                Initialize GitHub App →
               </Link>
             )}
           </div>
-        </header>
+        </div>
+      </header>
 
-        {/* Logged out notice */}
+      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-12 px-6 py-14 sm:px-8 lg:py-20">
+        {/* Notices: Logged out / Auth error / Pending setup */}
         {loggedOut && !user && !authError ? (
-          <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900/70 px-5 py-3.5">
-            <p className="text-xs text-slate-300">
+          <section className="surface-card flex flex-wrap items-center justify-between gap-3 rounded-xl px-5 py-3.5">
+            <p className="text-xs text-[var(--text-secondary)]">
               You have been signed out. Click{" "}
-              <strong className="text-white">Sign in with GitHub</strong> to
-              choose a GitHub account.
+              <strong className="text-[var(--text-primary)]">
+                Sign in with GitHub
+              </strong>{" "}
+              to choose a GitHub account.
             </p>
             <a
               href="/api/auth/github?prompt=select_account"
-              className="rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-3 py-1.5 font-mono text-xs text-cyan-200 transition hover:bg-cyan-500/25"
+              className="btn-secondary rounded-lg px-3 py-1.5 text-xs font-medium"
             >
               Switch account →
             </a>
           </section>
         ) : null}
 
-        {/* Auth Error Alert Banner */}
         {authError ? (
           <section
             role="alert"
-            className="rounded-2xl border border-rose-500/40 bg-rose-500/10 p-5 shadow-lg shadow-black/20"
+            className="badge-danger flex flex-wrap items-center justify-between gap-4 rounded-xl px-5 py-4"
           >
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-xs uppercase tracking-wider text-rose-300">
-                    Authentication Error
-                  </span>
-                  <code className="rounded border border-rose-500/30 bg-rose-950/60 px-1.5 py-0.5 font-mono text-[11px] text-rose-200">
-                    {authErrorCode}
-                  </code>
-                </div>
-                <h2 className="text-base font-semibold text-white">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-semibold">
                   {authError.title}
-                </h2>
-                <p className="max-w-2xl text-xs leading-5 text-rose-100/85">
-                  {authError.description}
-                </p>
+                </span>
+                <code className="rounded bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--danger-fg)]">
+                  {authErrorCode}
+                </code>
               </div>
-              <div className="flex shrink-0 flex-wrap items-center gap-2.5">
-                {githubConfigured ? (
-                  <a
-                    href="/api/auth/github"
-                    className="rounded-xl border border-rose-400/50 bg-rose-500/20 px-4 py-2 text-xs font-semibold text-rose-50 transition hover:bg-rose-500/30"
-                  >
-                    Retry Sign in with GitHub →
-                  </a>
-                ) : null}
-                <Link
-                  href="/"
-                  className="rounded-xl border border-slate-700 bg-slate-900/80 px-3 py-2 font-mono text-xs text-slate-300 transition hover:border-slate-500 hover:text-white"
+              <p className="max-w-2xl text-xs leading-5 opacity-90">
+                {authError.description}
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              {githubConfigured ? (
+                <a
+                  href="/api/auth/github"
+                  className="btn-primary rounded-lg px-3.5 py-1.5 text-xs font-semibold"
                 >
-                  Dismiss
-                </Link>
-              </div>
+                  Retry Sign in →
+                </a>
+              ) : null}
+              <Link
+                href="/"
+                className="btn-secondary rounded-lg px-3 py-1.5 text-xs font-medium"
+              >
+                Dismiss
+              </Link>
             </div>
           </section>
         ) : null}
 
-        {/* Hero / Primary Action */}
-        <section className="space-y-4">
-          <p className="font-mono text-xs uppercase tracking-[0.2em] text-cyan-400">
-            Zero-Key-Custody · Agent-Agnostic
-          </p>
-          <h1 className="max-w-3xl text-3xl font-semibold tracking-tight text-white sm:text-4xl">
-            Multi-Agent Control Plane for GitHub Issues &amp; Pull Requests
+        {!githubConfigured ? (
+          <section className="badge-warning flex flex-wrap items-center justify-between gap-4 rounded-xl px-5 py-4">
+            <div className="space-y-1">
+              <p className="text-xs font-semibold">
+                GitHub App initialization required ({missingKeys.length} pending
+                variables)
+              </p>
+              <p className="max-w-2xl text-xs leading-5 opacity-90">
+                Launch the 1-click GitHub App Manifest wizard to register
+                webhooks, OAuth callbacks, and minimal permissions (Secrets: No
+                access).
+              </p>
+            </div>
+            <Link
+              href="/setup"
+              className="btn-primary shrink-0 rounded-lg px-4 py-2 text-xs font-semibold"
+            >
+              Open Setup Wizard →
+            </Link>
+          </section>
+        ) : null}
+
+        {/* Hero Section */}
+        <section className="max-w-3xl space-y-6 pt-2">
+          <h1 className="text-4xl font-bold tracking-[-0.025em] text-[var(--text-primary)] sm:text-5xl sm:leading-[1.12]">
+            The multi-agent control plane for GitHub engineering teams.
           </h1>
-          <p className="max-w-2xl text-sm leading-6 text-slate-400 sm:text-base">
-            Coordinate Codex, Claude Code, Gemini CLI, and custom coding agents
-            across repositories with real-time Kanban visibility, Signal Inbox,
-            read/write isolation, and a hard 2-round cap. User LLM API keys stay
-            strictly in your own CI secrets — never in BotHQ&apos;s database.
+          <p className="max-w-2xl text-base leading-7 text-[var(--text-secondary)] sm:text-lg">
+            Monitor issues, pull requests, and coding agents across every
+            repository in real time. Dispatch structured tasks, govern rules via
+            GitOps PRs, and upgrade model fleets — without ever storing your LLM
+            API keys.
           </p>
 
-          <div className="flex flex-wrap items-center gap-3 pt-1">
+          <div className="flex flex-wrap items-center gap-3 pt-2">
             {githubConfigured ? (
               user ? (
                 <>
                   <Link
                     href="/dashboard"
-                    className="inline-flex items-center gap-2 rounded-xl border border-cyan-400/50 bg-cyan-500/20 px-5 py-2.5 text-sm font-semibold text-cyan-50 transition hover:bg-cyan-500/30"
+                    className="btn-primary inline-flex items-center gap-2 rounded-lg px-5 py-2.5 text-sm font-semibold"
                   >
                     Open Dashboard →
                   </Link>
                   <Link
-                    href="/signals"
-                    className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900/90 px-4 py-2.5 text-sm font-medium text-slate-200 transition hover:border-slate-500 hover:text-white"
+                    href="/repos"
+                    className="btn-secondary inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium"
                   >
-                    Signal Inbox
+                    Repository Health
                   </Link>
                 </>
               ) : (
                 <>
                   <a
                     href={signInHref}
-                    className="inline-flex items-center gap-2 rounded-xl border border-cyan-400/50 bg-cyan-500/20 px-5 py-2.5 text-sm font-semibold text-cyan-50 transition hover:bg-cyan-500/30"
+                    className="btn-primary inline-flex items-center gap-2 rounded-lg px-5 py-2.5 text-sm font-semibold"
                   >
                     Sign in with GitHub →
                   </a>
                   <a
                     href="/api/auth/github?prompt=select_account"
-                    className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900/90 px-4 py-2.5 text-xs font-medium text-slate-300 transition hover:border-cyan-500/40 hover:text-cyan-200"
+                    className="btn-secondary inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium"
                   >
                     Switch account
                   </a>
@@ -325,223 +312,64 @@ export default async function HomePage({ searchParams }: HomePageProps) {
             ) : (
               <Link
                 href="/setup"
-                className="inline-flex items-center gap-2 rounded-xl border border-amber-400/50 bg-amber-500/20 px-5 py-2.5 text-sm font-semibold text-amber-100 transition hover:bg-amber-500/30"
+                className="btn-primary inline-flex items-center gap-2 rounded-lg px-5 py-2.5 text-sm font-semibold"
               >
                 Initialize GitHub App (/setup) →
               </Link>
             )}
-
-            <a
-              href="/api/health"
-              className="rounded-xl border border-slate-800 bg-slate-900/80 px-4 py-2.5 font-mono text-xs text-slate-300 transition hover:border-cyan-500/40 hover:text-cyan-200"
-            >
-              GET /api/health →
-            </a>
           </div>
         </section>
 
-        {/* Unconfigured GitHub App setup callout */}
-        {!githubConfigured ? (
-          <section className="rounded-2xl border border-amber-500/35 bg-amber-500/10 p-5">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="space-y-1">
-                <p className="font-mono text-xs uppercase tracking-wider text-amber-300">
-                  GitHub App Pending Initialization
-                </p>
-                <h2 className="text-base font-semibold text-white">
-                  1-Click GitHub App Setup Ready
-                </h2>
-                <p className="max-w-2xl text-xs leading-5 text-amber-100/80">
-                  GitHub App environment variables are not configured yet (
-                  {missingKeys.length} pending). Launch the built-in Manifest
-                  wizard to register your app with minimal permissions (
-                  <strong className="text-emerald-300">Secrets: No access</strong>
-                  ) and generate ready-to-paste env vars.
-                </p>
-              </div>
-              <Link
-                href="/setup"
-                className="shrink-0 rounded-xl border border-amber-400/50 bg-amber-500/20 px-4 py-2 font-mono text-xs font-semibold text-amber-100 transition hover:bg-amber-500/30"
-              >
-                Launch /setup Wizard →
-              </Link>
-            </div>
-          </section>
-        ) : null}
-
-        {/* Real-time self-check cards */}
+        {/* 3-Column Capability Cards */}
         <section
-          aria-label="Live deployment self-check"
-          className="grid gap-4 md:grid-cols-3"
+          aria-label="Core capabilities"
+          className="grid gap-5 md:grid-cols-3"
         >
-          <article className="flex flex-col justify-between rounded-2xl border border-slate-800/90 bg-slate-950/70 p-5 shadow-lg shadow-black/20">
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="font-mono text-xs uppercase tracking-wider text-slate-400">
-                  Database Status
-                </span>
-                <span
-                  className={`h-2.5 w-2.5 rounded-full ${dbMeta.dotClass}`}
-                />
+          {CAPABILITIES.map((cap) => (
+            <article
+              key={cap.title}
+              className="surface-card flex flex-col justify-between rounded-2xl p-6"
+            >
+              <div className="space-y-3">
+                <p className="font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--accent-fg)]">
+                  {cap.eyebrow}
+                </p>
+                <h2 className="text-lg font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
+                  {cap.title}
+                </h2>
+                <p className="text-sm leading-6 text-[var(--text-secondary)]">
+                  {cap.description}
+                </p>
               </div>
-              <div className="text-xl font-semibold text-white">
-                {dbMeta.label}
-              </div>
-              <p className="text-xs leading-5 text-slate-400">
-                {dbMeta.description}
-              </p>
-            </div>
-            <div className="mt-5 flex items-center justify-between border-t border-slate-800/80 pt-3 font-mono text-xs text-slate-500">
-              <span>state</span>
-              <span className="text-slate-200">{health.db}</span>
-            </div>
-          </article>
-
-          <article className="flex flex-col justify-between rounded-2xl border border-slate-800/90 bg-slate-950/70 p-5 shadow-lg shadow-black/20">
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="font-mono text-xs uppercase tracking-wider text-slate-400">
-                  Auto-Migrated Tables
-                </span>
-                <span
-                  className={`rounded-md px-2 py-0.5 font-mono text-[11px] ${
-                    schemaReady
-                      ? "bg-emerald-500/15 text-emerald-300"
-                      : "bg-slate-800 text-slate-400"
-                  }`}
-                >
-                  {schemaReady ? "READY" : "PENDING"}
-                </span>
-              </div>
-              <div className="flex items-baseline gap-2 font-mono">
-                <span className="text-3xl font-bold text-white">
-                  {health.tablesCount}
-                </span>
-                <span className="text-sm text-slate-400">
-                  / {EXPECTED_TABLES_COUNT} core tables
-                </span>
-              </div>
-              <div className="grid grid-cols-8 gap-1 pt-1" aria-hidden="true">
-                {CORE_TABLES.map((tableName, index) => (
-                  <div
-                    key={tableName}
-                    title={tableName}
-                    className={`h-1.5 rounded-full ${
-                      index < health.tablesCount
-                        ? "bg-emerald-400"
-                        : "bg-slate-800"
-                    }`}
-                  />
-                ))}
-              </div>
-              <p className="text-xs leading-5 text-slate-400">
-                Created automatically on deploy via{" "}
-                <code className="text-slate-300">prisma migrate deploy</code>{" "}
-                (excluding internal migration metadata).
-              </p>
-            </div>
-            <div className="mt-5 flex items-center justify-between border-t border-slate-800/80 pt-3 font-mono text-xs text-slate-500">
-              <span>schema</span>
-              <span className="text-slate-200">public (PostgreSQL)</span>
-            </div>
-          </article>
-
-          <article className="flex flex-col justify-between rounded-2xl border border-slate-800/90 bg-slate-950/70 p-5 shadow-lg shadow-black/20">
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="font-mono text-xs uppercase tracking-wider text-slate-400">
-                  Runtime &amp; GitHub App
-                </span>
-                <span className="rounded-md border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 font-mono text-[11px] text-cyan-300">
-                  {health.mode === "cloud" ? "CLOUD RUN" : "SELF-HOST"}
-                </span>
-              </div>
-              <div className="font-mono text-3xl font-bold text-white">
-                {health.mode}
-              </div>
-              <p className="text-xs leading-5 text-slate-400">
-                {githubConfigured
-                  ? "GitHub App active · OAuth login, webhook state machine, and cross-repo sync enabled."
-                  : "GitHub App awaiting /setup initialization · safe fallback mode active."}
-              </p>
-            </div>
-            <div className="mt-5 flex items-center justify-between border-t border-slate-800/80 pt-3 font-mono text-xs text-slate-500">
-              <span>github app</span>
-              <span
-                className={
-                  githubConfigured ? "text-emerald-300" : "text-amber-300"
-                }
-              >
-                {githubConfigured ? "configured" : "pending /setup"}
-              </span>
-            </div>
-          </article>
-        </section>
-
-        {/* Architecture & Schema overview */}
-        <section className="rounded-2xl border border-slate-800/90 bg-slate-950/70 p-5">
-          <div className="grid gap-6 lg:grid-cols-2">
-            <div>
-              <h2 className="font-mono text-xs uppercase tracking-wider text-slate-400">
-                Core Schema (8 Business Tables)
-              </h2>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {CORE_TABLES.map((table) => (
-                  <span
-                    key={table}
-                    className="rounded-lg border border-slate-800 bg-slate-900/90 px-2.5 py-1 font-mono text-xs text-slate-200"
-                  >
-                    {table}
-                  </span>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <h2 className="font-mono text-xs uppercase tracking-wider text-slate-400">
-                7-Column Agent Board
-              </h2>
-              <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                {BOARD_COLUMNS.map((col, idx) => (
-                  <span key={col} className="inline-flex items-center gap-1.5">
-                    <span
-                      className={`rounded-md border px-2 py-0.5 font-mono text-[11px] ${
-                        col === "NEEDS_HUMAN"
-                          ? "border-rose-500/30 bg-rose-500/10 text-rose-300"
-                          : col === "DONE"
-                            ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
-                            : col === "SIGNAL_INBOX"
-                              ? "border-cyan-500/30 bg-cyan-500/10 text-cyan-300"
-                              : "border-slate-800 bg-slate-900 text-slate-300"
-                      }`}
-                    >
-                      {col}
-                    </span>
-                    {idx < BOARD_COLUMNS.length - 1 ? (
-                      <span className="text-xs text-slate-600">→</span>
-                    ) : null}
-                  </span>
-                ))}
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* Live Health Probe JSON Snapshot */}
-        <section className="rounded-2xl border border-slate-800/90 bg-slate-950/80 p-5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-mono text-xs uppercase tracking-wider text-slate-400">
-              Live Probe Payload (/api/health)
-            </span>
-            <span className="font-mono text-[11px] text-slate-500">
-              force-dynamic · no-store
-            </span>
-          </div>
-          <pre className="mt-3 overflow-x-auto rounded-xl border border-slate-800/80 bg-[#050810] p-4 font-mono text-xs leading-6 text-cyan-200">
-            {JSON.stringify(health, null, 2)}
-          </pre>
+            </article>
+          ))}
         </section>
       </main>
+
+      {/* Minimal Single-Line Footer Status Bar */}
+      <footer className="border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-6 py-4 text-xs text-[var(--text-muted)] sm:px-8">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span
+              className="h-2 w-2 rounded-full"
+              style={{ backgroundColor: statusDotColor }}
+              aria-hidden="true"
+            />
+            <span className="font-medium text-[var(--text-secondary)] tabular-nums">
+              {statusSummary}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>{modeLabel}</span>
+          </div>
+
+          <a
+            href="/api/health"
+            className="font-mono text-xs text-[var(--text-muted)] transition hover:text-[var(--text-primary)]"
+          >
+            /api/health →
+          </a>
+        </div>
+      </footer>
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import type { Metadata } from "next";
 import { cookies, headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -7,9 +8,16 @@ import {
   type GeneratedEnvEntry,
   SetupEnvPanel,
 } from "@/components/setup-env-panel";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { isGithubAppConfigured, resolveBaseUrl } from "@/lib/github-config";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Setup Complete",
+  description:
+    "GitHub App Manifest conversion complete. Copy your 8 ready-to-use BotHQ environment variables.",
+};
 
 interface ManifestConversionResponse {
   id: number;
@@ -49,7 +57,12 @@ export default async function SetupCallbackPage({
   let errorMessage: string | null = null;
   let conversion: ManifestConversionResponse | null = null;
 
-  if (!code || !state || !expectedState || !safeStateEquals(state, expectedState)) {
+  if (
+    !code ||
+    !state ||
+    !expectedState ||
+    !safeStateEquals(state, expectedState)
+  ) {
     errorMessage =
       "Invalid or expired manifest state. Please restart the setup flow from /setup.";
   } else {
@@ -70,7 +83,8 @@ export default async function SetupCallbackPage({
       if (!response.ok) {
         errorMessage = `GitHub rejected the manifest conversion code (HTTP ${response.status}). Codes expire after 1 hour and can only be exchanged once.`;
       } else {
-        const data = (await response.json()) as Partial<ManifestConversionResponse>;
+        const data =
+          (await response.json()) as Partial<ManifestConversionResponse>;
         if (
           !data.id ||
           !data.slug ||
@@ -148,52 +162,54 @@ export default async function SetupCallbackPage({
     : [];
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-[#060a12] text-slate-100">
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,_rgba(14,165,233,0.12),_transparent_55%),linear-gradient(to_right,rgba(148,163,184,0.04)_1px,transparent_1px),linear-gradient(to_bottom,rgba(148,163,184,0.04)_1px,transparent_1px)] bg-[size:100%_100%,36px_36px,36px_36px]"
-      />
-
-      <main className="relative mx-auto flex max-w-4xl flex-col gap-8 px-6 py-10 sm:px-8 lg:py-14">
-        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800/80 pb-6">
+    <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+      <header className="sticky top-0 z-20 border-b border-[var(--border-subtle)] bg-[var(--bg-nav)] backdrop-blur-md">
+        <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-4 px-6 py-3.5 sm:px-8">
           <div className="flex items-center gap-3">
             <Link
               href="/"
-              className="flex h-10 w-10 items-center justify-center rounded-xl border border-cyan-500/30 bg-cyan-500/10 font-mono text-sm font-bold text-cyan-300"
+              className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--btn-primary-bg)] font-mono text-xs font-semibold text-[var(--btn-primary-fg)]"
             >
               BH
             </Link>
             <div>
-              <h1 className="text-lg font-semibold text-white">
+              <p className="text-sm font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
                 BotHQ Setup Callback
-              </h1>
-              <p className="text-xs text-slate-400">
+              </p>
+              <p className="text-[11px] text-[var(--text-muted)]">
                 GitHub App Manifest conversion &amp; environment generation
               </p>
             </div>
           </div>
 
-          <Link
-            href="/setup"
-            className="rounded-lg border border-slate-800 bg-slate-900/80 px-3 py-1.5 font-mono text-xs text-slate-300 transition hover:border-slate-600 hover:text-white"
-          >
-            ← Restart Setup
-          </Link>
-        </header>
+          <div className="flex items-center gap-2.5">
+            <ThemeToggle />
+            <Link
+              href="/setup"
+              className="btn-secondary rounded-lg px-3 py-1.5 text-xs font-medium"
+            >
+              ← Restart Setup
+            </Link>
+          </div>
+        </div>
+      </header>
 
+      <main className="mx-auto flex max-w-4xl flex-col gap-6 px-6 py-8 sm:px-8 lg:py-12">
         {errorMessage || !conversion ? (
-          <section className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-6">
-            <p className="font-mono text-xs uppercase tracking-wider text-rose-300">
+          <section className="badge-danger rounded-2xl p-6">
+            <p className="font-mono text-[11px] font-medium uppercase tracking-wider">
               Setup Verification Failed
             </p>
-            <h2 className="mt-2 text-lg font-semibold text-white">
+            <h1 className="mt-2 text-xl font-bold tracking-[-0.02em] text-[var(--text-primary)]">
               Could not complete GitHub App creation
-            </h2>
-            <p className="mt-2 text-sm text-rose-100/80">{errorMessage}</p>
+            </h1>
+            <p className="mt-2 text-sm text-[var(--danger-fg)]">
+              {errorMessage}
+            </p>
             <div className="mt-5">
               <Link
                 href="/setup"
-                className="inline-flex rounded-xl border border-rose-400/40 bg-rose-500/20 px-4 py-2 text-xs font-semibold text-rose-100 transition hover:bg-rose-500/30"
+                className="btn-primary inline-flex rounded-lg px-4 py-2 text-xs font-semibold"
               >
                 Return to /setup →
               </Link>

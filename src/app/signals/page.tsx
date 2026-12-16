@@ -1,4 +1,5 @@
 import { BoardColumn } from "@prisma/client";
+import type { Metadata } from "next";
 import Link from "next/link";
 import { AppNav } from "@/components/app-nav";
 import { type SignalCardItem, SignalsList } from "@/components/signals-list";
@@ -11,6 +12,12 @@ import { getDb } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Signals",
+  description:
+    "Triage incoming intel-report and traffic-report signals and promote them into scoped Agent Tasks.",
+};
 
 function extractExcerpt(body: string | null): string {
   if (!body) return "No summary body provided in GitHub issue.";
@@ -80,7 +87,7 @@ export default async function SignalsPage() {
   });
 
   return (
-    <div className="min-h-screen bg-[#060a12] text-slate-100">
+    <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)]">
       <AppNav
         active="signals"
         signalsCount={signals.length}
@@ -93,40 +100,38 @@ export default async function SignalsPage() {
       />
 
       <main className="mx-auto flex max-w-5xl flex-col gap-6 px-5 py-8 sm:px-8">
-        <header className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-800/80 pb-5">
+        <header className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border-subtle)] pb-5">
           <div>
-            <p className="font-mono text-xs uppercase tracking-wider text-cyan-400">
+            <p className="font-mono text-[11px] font-medium uppercase tracking-wider text-[var(--accent-fg)]">
               SIGNAL_INBOX
             </p>
-            <h1 className="mt-1 text-2xl font-semibold tracking-tight text-white">
+            <h1 className="mt-1 text-2xl font-bold tracking-[-0.025em] text-[var(--text-primary)]">
               Signal Inbox
             </h1>
-            <p className="mt-1 text-xs text-slate-400">
-              Open <code className="text-slate-300">type:intel-report</code> and{" "}
-              <code className="text-slate-300">type:traffic-report</code> items
-              ready for one-click promotion into scoped Agent Tasks, ordered by
-              priority and recency.
+            <p className="mt-1 text-xs text-[var(--text-secondary)]">
+              Open <code className="font-mono">type:intel-report</code> and{" "}
+              <code className="font-mono">type:traffic-report</code> items ready
+              for one-click promotion into scoped Agent Tasks.
             </p>
           </div>
           <Link
             href="/dashboard"
-            className="rounded-xl border border-slate-800 bg-slate-900/80 px-3.5 py-2 font-mono text-xs text-slate-300 transition hover:border-cyan-500/40 hover:text-cyan-200"
+            className="btn-secondary rounded-lg px-3.5 py-2 text-xs font-medium"
           >
             ← Back to Board
           </Link>
         </header>
 
         {signalCards.length === 0 ? (
-          <section className="rounded-2xl border border-dashed border-slate-700/80 bg-slate-950/60 px-6 py-16 text-center">
-            <h2 className="text-base font-semibold text-white">
+          <section className="surface-card rounded-2xl px-6 py-16 text-center">
+            <h2 className="text-base font-semibold text-[var(--text-primary)]">
               Signal Inbox is clear
             </h2>
-            <p className="mx-auto mt-2 max-w-md text-xs leading-6 text-slate-400">
+            <p className="mx-auto mt-2 max-w-md text-xs leading-6 text-[var(--text-secondary)]">
               Open GitHub issues labeled{" "}
-              <code className="text-slate-200">type:intel-report</code> or{" "}
-              <code className="text-slate-200">type:traffic-report</code>{" "}
-              without a workflow status label will appear here automatically via
-              sync or webhooks.
+              <code className="font-mono">type:intel-report</code> or{" "}
+              <code className="font-mono">type:traffic-report</code> without a
+              workflow status label will appear here automatically.
             </p>
           </section>
         ) : (

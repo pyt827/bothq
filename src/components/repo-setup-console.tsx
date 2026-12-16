@@ -26,26 +26,10 @@ interface RepoSetupConsoleProps {
   initialConfigFiles: GitopsEditableFile[];
 }
 
-function getCheckStyle(status: "pass" | "warn" | "fail") {
-  if (status === "pass") {
-    return {
-      border: "border-emerald-500/30",
-      badge: "bg-emerald-500/15 text-emerald-300",
-      label: "PASS",
-    };
-  }
-  if (status === "warn") {
-    return {
-      border: "border-amber-500/30",
-      badge: "bg-amber-500/15 text-amber-300",
-      label: "WARN",
-    };
-  }
-  return {
-    border: "border-rose-500/35",
-    badge: "bg-rose-500/15 text-rose-300",
-    label: "ACTION",
-  };
+function getCheckBadge(status: "pass" | "warn" | "fail") {
+  if (status === "pass") return { className: "badge-success", label: "PASS" };
+  if (status === "warn") return { className: "badge-warning", label: "WARN" };
+  return { className: "badge-danger", label: "ACTION" };
 }
 
 export function RepoSetupConsole({
@@ -255,30 +239,30 @@ export function RepoSetupConsole({
   return (
     <div className="space-y-6">
       {/* Top action bar */}
-      <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-800/90 bg-slate-950/80 p-5">
+      <section className="surface-card flex flex-wrap items-center justify-between gap-4 rounded-2xl p-5">
         <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <span className="font-mono text-2xl font-bold text-white">
+          <div className="flex flex-wrap items-baseline gap-2.5">
+            <span className="font-mono text-2xl font-bold text-[var(--text-primary)] tabular-nums">
               {health.passedCount} / {health.totalChecks}
             </span>
-            <span className="font-mono text-xs text-slate-400">
+            <span className="text-xs font-medium text-[var(--text-secondary)] tabular-nums">
               checks passed ({health.scorePercent}%)
             </span>
           </div>
-          <p className="text-xs text-slate-400">
+          <p className="text-xs text-[var(--text-muted)]">
             Last inspected:{" "}
-            <span className="font-mono text-slate-300">
+            <span className="font-mono tabular-nums">
               {health.lastHealthCheckAt.replace("T", " ").slice(0, 19)} UTC
             </span>
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             disabled={checkingHealth}
             onClick={() => void refreshHealth()}
-            className="rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 font-mono text-xs text-slate-200 transition hover:border-cyan-500/40 hover:text-cyan-200 disabled:opacity-50"
+            className="btn-secondary rounded-lg px-3.5 py-2 text-xs font-medium disabled:opacity-50"
           >
             {checkingHealth ? "Checking…" : "Re-run Health Check"}
           </button>
@@ -287,7 +271,7 @@ export function RepoSetupConsole({
             type="button"
             disabled={syncingLabels || health.labels.isComplete}
             onClick={() => void handleSyncLabels()}
-            className="rounded-xl border border-emerald-400/50 bg-emerald-500/15 px-3.5 py-2 font-mono text-xs font-semibold text-emerald-100 transition hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+            className="btn-success-soft rounded-lg px-3.5 py-2 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50"
           >
             {syncingLabels
               ? "Syncing Labels…"
@@ -302,7 +286,7 @@ export function RepoSetupConsole({
               bootstrapping || health.missingBootstrapFiles.length === 0
             }
             onClick={() => void handleBootstrapPr()}
-            className="rounded-xl border border-cyan-400/50 bg-cyan-500/20 px-4 py-2 font-mono text-xs font-semibold text-cyan-50 transition hover:bg-cyan-500/30 disabled:cursor-not-allowed disabled:opacity-50"
+            className="btn-primary rounded-lg px-4 py-2 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50"
           >
             {bootstrapping
               ? "Opening Bootstrap PR…"
@@ -314,14 +298,14 @@ export function RepoSetupConsole({
       </section>
 
       {notice ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-4 py-3 font-mono text-xs text-emerald-200">
+        <div className="badge-success flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3 font-mono text-xs">
           <span>✓ {notice.text}</span>
           {notice.prUrl ? (
             <a
               href={notice.prUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="rounded-lg border border-emerald-400/40 bg-black/30 px-3 py-1 font-semibold text-emerald-100 hover:border-emerald-300"
+              className="btn-primary rounded-lg px-3 py-1 font-sans text-xs font-semibold"
             >
               Open PR on GitHub ↗
             </a>
@@ -330,7 +314,7 @@ export function RepoSetupConsole({
       ) : null}
 
       {error ? (
-        <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 font-mono text-xs text-rose-200">
+        <div className="badge-danger rounded-xl px-4 py-3 font-mono text-xs">
           {error}
         </div>
       ) : null}
@@ -341,24 +325,24 @@ export function RepoSetupConsole({
         className="grid gap-4 md:grid-cols-2 xl:grid-cols-3"
       >
         {health.checks.map((check) => {
-          const style = getCheckStyle(check.status);
+          const badge = getCheckBadge(check.status);
           return (
             <article
               key={check.key}
-              className={`flex flex-col justify-between rounded-2xl border bg-slate-950/75 p-5 ${style.border}`}
+              className="surface-card flex flex-col justify-between rounded-2xl p-5"
             >
               <div className="space-y-2.5">
                 <div className="flex items-start justify-between gap-2">
-                  <h2 className="text-sm font-semibold text-white">
+                  <h2 className="text-sm font-semibold text-[var(--text-primary)]">
                     {check.title}
                   </h2>
                   <span
-                    className={`shrink-0 rounded px-2 py-0.5 font-mono text-[10px] font-semibold ${style.badge}`}
+                    className={`shrink-0 rounded px-2 py-0.5 font-mono text-[10px] font-semibold ${badge.className}`}
                   >
-                    {style.label}
+                    {badge.label}
                   </span>
                 </div>
-                <p className="text-xs leading-5 text-slate-400">
+                <p className="text-xs leading-5 text-[var(--text-secondary)]">
                   {check.summary}
                 </p>
 
@@ -368,13 +352,13 @@ export function RepoSetupConsole({
                     {health.labels.missingLabels.slice(0, 8).map((label) => (
                       <span
                         key={label.name}
-                        className="rounded border border-rose-500/25 bg-rose-500/10 px-1.5 py-0.5 font-mono text-[10px] text-rose-200"
+                        className="badge-danger rounded px-1.5 py-0.5 font-mono text-[10px]"
                       >
                         {label.name}
                       </span>
                     ))}
                     {health.labels.missingLabels.length > 8 ? (
-                      <span className="font-mono text-[10px] text-slate-500">
+                      <span className="font-mono text-[10px] text-[var(--text-muted)]">
                         +{health.labels.missingLabels.length - 8} more
                       </span>
                     ) : null}
@@ -387,22 +371,22 @@ export function RepoSetupConsole({
                     href={health.actionsSettingsUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 pt-1 font-mono text-[11px] text-cyan-300 hover:text-cyan-200"
+                    className="inline-flex items-center gap-1 pt-1 font-mono text-xs font-medium text-[var(--accent-fg)] hover:underline"
                   >
                     Open GitHub Actions Settings ↗
                   </a>
                 ) : null}
 
                 {check.key === "model_variables" ? (
-                  <div className="space-y-1.5 pt-1">
+                  <div className="space-y-2 pt-1">
                     <Link
                       href="/fleet"
-                      className="inline-flex font-mono text-[11px] text-cyan-300 hover:text-cyan-200"
+                      className="inline-flex font-mono text-xs font-medium text-[var(--accent-fg)] hover:underline"
                     >
                       Configure models on /fleet →
                     </Link>
-                    <p className="rounded-lg border border-slate-800 bg-slate-900/70 p-2 text-[11px] leading-4 text-slate-400">
-                      <strong className="text-emerald-300">
+                    <p className="rounded-lg bg-[var(--bg-canvas)] p-2.5 text-[11px] leading-4 text-[var(--text-secondary)]">
+                      <strong className="text-[var(--success-fg)]">
                         BYOK Secrets Reminder:
                       </strong>{" "}
                       {health.secretsReminder}
@@ -415,28 +399,26 @@ export function RepoSetupConsole({
         })}
       </section>
 
-      {/* GitOps Online Config PR Editor (Strict 3-file allowlist) */}
-      <section className="overflow-hidden rounded-2xl border border-slate-800/90 bg-slate-950/80">
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/80 px-5 py-4">
-          <div>
-            <p className="font-mono text-[11px] uppercase tracking-wider text-cyan-400">
-              GitOps Online Config Editor (Strict 3-File Allowlist)
-            </p>
-            <h2 className="mt-0.5 text-base font-semibold text-white">
-              Edit Agent Rules &amp; Watchlist via Pull Request
-            </h2>
-            <p className="mt-0.5 text-xs text-slate-400">
-              Every save creates an isolated{" "}
-              <code className="text-slate-300">bothq/config-*</code> branch and
-              opens a Pull Request against{" "}
-              <code className="text-slate-300">{repo.defaultBranch}</code> —
-              never pushes directly to the default branch.
-            </p>
-          </div>
+      {/* GitOps Online Config PR Editor */}
+      <section className="surface-card overflow-hidden rounded-2xl">
+        <header className="border-b border-[var(--border-subtle)] px-6 py-4">
+          <p className="font-mono text-[11px] font-medium uppercase tracking-wider text-[var(--accent-fg)]">
+            GitOps Online Config Editor (Strict 3-File Allowlist)
+          </p>
+          <h2 className="mt-0.5 text-base font-semibold tracking-[-0.015em] text-[var(--text-primary)]">
+            Edit Agent Rules &amp; Watchlist via Pull Request
+          </h2>
+          <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+            Every save creates an isolated{" "}
+            <code className="font-mono">bothq/config-*</code> branch and opens a
+            Pull Request against{" "}
+            <code className="font-mono">{repo.defaultBranch}</code> — never
+            pushes directly to the default branch.
+          </p>
         </header>
 
         {/* File switcher tabs */}
-        <div className="flex flex-wrap items-center gap-2 border-b border-slate-800/80 bg-[#060a12] px-5 py-3">
+        <div className="flex flex-wrap items-center gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-6 py-3">
           {files.map((file) => {
             const isActive = file.path === activeFile?.path;
             return (
@@ -444,18 +426,16 @@ export function RepoSetupConsole({
                 key={file.path}
                 type="button"
                 onClick={() => setActivePath(file.path)}
-                className={`inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 font-mono text-xs transition ${
+                className={`inline-flex items-center gap-2 rounded-lg px-3 py-1.5 font-mono text-xs transition ${
                   isActive
-                    ? "border-cyan-400/60 bg-cyan-500/15 text-cyan-100"
-                    : "border-slate-800 bg-slate-900/70 text-slate-400 hover:border-slate-600 hover:text-slate-200"
+                    ? "bg-[var(--bg-surface)] font-semibold text-[var(--text-primary)] shadow-xs ring-1 ring-[var(--border-strong)]"
+                    : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
                 }`}
               >
                 <span>{file.label}</span>
                 <span
-                  className={`rounded px-1.5 py-0.5 text-[9px] uppercase ${
-                    file.exists
-                      ? "bg-emerald-500/15 text-emerald-300"
-                      : "bg-amber-500/15 text-amber-300"
+                  className={`rounded px-1.5 py-0.5 text-[9px] font-medium uppercase ${
+                    file.exists ? "badge-success" : "badge-warning"
                   }`}
                 >
                   {file.exists ? "exists" : "new"}
@@ -466,13 +446,13 @@ export function RepoSetupConsole({
         </div>
 
         {activeFile ? (
-          <div className="space-y-4 p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+          <div className="space-y-4 p-6">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-secondary)]">
               <div>
-                <code className="font-mono text-cyan-300">
+                <code className="font-mono font-medium text-[var(--text-primary)]">
                   {activeFile.path}
                 </code>
-                <span className="ml-2 text-slate-500">
+                <span className="ml-2 text-[var(--text-muted)]">
                   — {activeFile.description}
                 </span>
               </div>
@@ -481,7 +461,7 @@ export function RepoSetupConsole({
                   href={activeFile.htmlUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="font-mono text-[11px] text-slate-400 hover:text-cyan-300"
+                  className="font-mono text-xs text-[var(--text-muted)] transition hover:text-[var(--text-primary)]"
                 >
                   View current on GitHub ↗
                 </a>
@@ -498,7 +478,8 @@ export function RepoSetupConsole({
                 }))
               }
               spellCheck={false}
-              className="w-full rounded-xl border border-slate-800 bg-[#050810] p-4 font-mono text-xs leading-6 text-slate-100 outline-none focus:border-cyan-500/60"
+              className="input-field w-full rounded-xl p-4 font-mono text-xs leading-6"
+              style={{ backgroundColor: "var(--bg-canvas)" }}
             />
 
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -508,13 +489,13 @@ export function RepoSetupConsole({
                 onChange={(e) => setCommitMessage(e.target.value)}
                 maxLength={120}
                 placeholder={`Optional PR title / commit message (default: chore(gitops): update ${activeFile.path})`}
-                className="flex-1 rounded-xl border border-slate-800 bg-slate-900 px-3.5 py-2 font-mono text-xs text-slate-200 placeholder-slate-500 outline-none focus:border-cyan-500/60"
+                className="input-field flex-1 rounded-lg px-3.5 py-2 font-mono text-xs"
               />
               <button
                 type="button"
                 disabled={openingConfigPr}
                 onClick={() => void handleOpenConfigPr()}
-                className="shrink-0 rounded-xl border border-cyan-400/50 bg-cyan-500/20 px-5 py-2 font-mono text-xs font-semibold text-cyan-50 transition hover:bg-cyan-500/30 disabled:cursor-not-allowed disabled:opacity-50"
+                className="btn-primary shrink-0 rounded-lg px-5 py-2 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {openingConfigPr ? "Opening Config PR…" : "Open Config PR →"}
               </button>

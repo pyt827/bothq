@@ -38,8 +38,7 @@ export function FleetConsole({ initialRows, installUrl }: FleetConsoleProps) {
     Record<string, UpgradeRowResult>
   >({});
 
-  const allSelected =
-    rows.length > 0 && selectedIds.length === rows.length;
+  const allSelected = rows.length > 0 && selectedIds.length === rows.length;
   const modelValid = isValidModelId(modelValue);
 
   function toggleSelectAll() {
@@ -159,13 +158,16 @@ export function FleetConsole({ initialRows, installUrl }: FleetConsoleProps) {
   return (
     <div className="space-y-6">
       {/* Zero-Key-Custody security banner */}
-      <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-5 py-3.5">
-        <div className="flex items-center gap-2.5 text-xs text-emerald-100">
-          <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-400" />
+      <section className="badge-success flex flex-wrap items-center justify-between gap-3 rounded-xl px-5 py-3.5">
+        <div className="flex items-center gap-2.5 text-xs">
+          <span
+            className="h-2 w-2 shrink-0 rounded-full"
+            style={{ backgroundColor: "var(--success-dot)" }}
+          />
           <span>
             <strong>Zero-Key-Custody:</strong> Fleet Upgrade reads and writes
             non-sensitive{" "}
-            <code className="rounded bg-black/30 px-1 py-0.5">
+            <code className="rounded border border-[var(--success-border)] bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--text-primary)]">
               GitHub Actions Variables
             </code>{" "}
             only — <strong>Repository Secrets</strong> are never accessed.
@@ -175,35 +177,38 @@ export function FleetConsole({ initialRows, installUrl }: FleetConsoleProps) {
           type="button"
           onClick={() => void handleRefresh()}
           disabled={refreshing}
-          className="rounded-lg border border-emerald-400/35 bg-black/30 px-3 py-1.5 font-mono text-xs text-emerald-200 transition hover:border-emerald-300 disabled:opacity-50"
+          className="btn-secondary rounded-lg px-3 py-1.5 font-mono text-xs font-medium disabled:opacity-50"
         >
           {refreshing ? "Refreshing…" : "Refresh Variables"}
         </button>
       </section>
 
       {/* Upgrade configuration panel */}
-      <section className="space-y-5 rounded-2xl border border-slate-800/90 bg-slate-950/80 p-5">
-        <div className="grid gap-4 lg:grid-cols-2">
+      <section className="surface-card space-y-5 rounded-2xl p-5">
+        <div className="grid gap-5 lg:grid-cols-2">
           {/* Variable name selector */}
           <div className="space-y-2">
-            <span className="block font-mono text-xs uppercase tracking-wider text-slate-400">
+            <span className="block font-mono text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
               1. Target Actions Variable
             </span>
             <div className="grid grid-cols-2 gap-2">
-              {FLEET_VARIABLE_NAMES.map((name) => (
-                <button
-                  key={name}
-                  type="button"
-                  onClick={() => setVariableName(name)}
-                  className={`rounded-xl border px-3 py-2 text-left font-mono text-xs transition ${
-                    variableName === name
-                      ? "border-cyan-400/60 bg-cyan-500/15 text-cyan-100"
-                      : "border-slate-800 bg-slate-900/70 text-slate-400 hover:border-slate-600 hover:text-slate-200"
-                  }`}
-                >
-                  {name}
-                </button>
-              ))}
+              {FLEET_VARIABLE_NAMES.map((name) => {
+                const active = variableName === name;
+                return (
+                  <button
+                    key={name}
+                    type="button"
+                    onClick={() => setVariableName(name)}
+                    className={`rounded-xl border px-3 py-2 text-left font-mono text-xs transition ${
+                      active
+                        ? "border-[var(--accent)] bg-[var(--accent-soft)] font-semibold text-[var(--accent-fg)]"
+                        : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+                    }`}
+                  >
+                    {name}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -211,7 +216,7 @@ export function FleetConsole({ initialRows, installUrl }: FleetConsoleProps) {
           <div className="space-y-2">
             <label
               htmlFor="fleet-model-input"
-              className="block font-mono text-xs uppercase tracking-wider text-slate-400"
+              className="block font-mono text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]"
             >
               2. Target Model ID (preset or custom)
             </label>
@@ -222,13 +227,13 @@ export function FleetConsole({ initialRows, installUrl }: FleetConsoleProps) {
                 value={modelValue}
                 onChange={(e) => setModelValue(e.target.value)}
                 placeholder="e.g. gpt-6.3-astra"
-                className="flex-1 rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 font-mono text-xs text-white placeholder-slate-500 outline-none focus:border-cyan-400"
+                className="input-field flex-1 rounded-lg px-3.5 py-2 font-mono text-xs"
               />
               <button
                 type="button"
                 disabled={applying || selectedIds.length === 0 || !modelValid}
                 onClick={() => void handleApplyUpgrade()}
-                className="shrink-0 rounded-xl border border-cyan-400/50 bg-cyan-500/20 px-4 py-2 text-xs font-semibold text-cyan-50 transition hover:bg-cyan-500/30 disabled:cursor-not-allowed disabled:opacity-50"
+                className="btn-primary shrink-0 rounded-lg px-4 py-2 text-xs font-semibold tabular-nums disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {applying
                   ? "Applying…"
@@ -236,22 +241,27 @@ export function FleetConsole({ initialRows, installUrl }: FleetConsoleProps) {
               </button>
             </div>
             {!modelValid && modelValue.length > 0 ? (
-              <p className="font-mono text-[11px] text-rose-300">
+              <p className="font-mono text-[11px] text-[var(--danger-fg)]">
                 Invalid model ID. Use 2-80 chars matching{" "}
                 <code>^[a-zA-Z0-9._:/-]&#123;2,80&#125;$</code>.
               </p>
             ) : (
-              <p className="text-[11px] text-slate-500">
-                Updates <code className="text-slate-300">{variableName}</code>{" "}
-                across {selectedIds.length} selected repository(ies).
+              <p className="text-[11px] text-[var(--text-muted)]">
+                Updates{" "}
+                <code className="font-mono text-[var(--text-primary)]">
+                  {variableName}
+                </code>{" "}
+                across{" "}
+                <span className="tabular-nums">{selectedIds.length}</span>{" "}
+                selected repository(ies).
               </p>
             )}
           </div>
         </div>
 
         {/* Preset catalog */}
-        <div className="space-y-2 border-t border-slate-800/80 pt-4">
-          <span className="block font-mono text-[11px] uppercase tracking-wider text-slate-400">
+        <div className="space-y-2.5 border-t border-[var(--border-subtle)] pt-4">
+          <span className="block font-mono text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
             Recommended Model Presets
           </span>
           <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
@@ -269,30 +279,30 @@ export function FleetConsole({ initialRows, installUrl }: FleetConsoleProps) {
                   }}
                   className={`flex flex-col justify-between rounded-xl border p-3 text-left transition ${
                     isSelected
-                      ? "border-cyan-400/70 bg-cyan-500/15"
+                      ? "border-[var(--accent)] bg-[var(--accent-soft)]"
                       : preset.recommended
-                        ? "border-emerald-500/40 bg-emerald-500/5 hover:border-emerald-400/70"
-                        : "border-slate-800 bg-slate-900/60 hover:border-slate-600"
+                        ? "border-[var(--success-border)] bg-[var(--success-bg)] hover:border-[var(--success-dot)]"
+                        : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] hover:border-[var(--border-strong)]"
                   }`}
                 >
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center justify-between gap-1">
-                      <span className="font-mono text-xs font-semibold text-white">
+                      <span className="font-mono text-xs font-semibold text-[var(--text-primary)]">
                         {preset.label}
                       </span>
                       {preset.recommended ? (
-                        <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase text-emerald-300">
+                        <span className="badge-success rounded px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase">
                           Recommended
                         </span>
                       ) : null}
                     </div>
-                    <p className="text-[11px] leading-4 text-slate-400">
+                    <p className="text-[11px] leading-4 text-[var(--text-secondary)]">
                       {preset.description}
                     </p>
                   </div>
-                  <div className="mt-2.5 flex items-center justify-between font-mono text-[10px] text-slate-500">
+                  <div className="mt-2.5 flex items-center justify-between gap-2 font-mono text-[10px] text-[var(--text-muted)]">
                     <span>{preset.provider}</span>
-                    <span className="truncate text-cyan-300/80">
+                    <span className="truncate text-[var(--accent-fg)]">
                       {preset.variableName}
                     </span>
                   </div>
@@ -304,46 +314,46 @@ export function FleetConsole({ initialRows, installUrl }: FleetConsoleProps) {
       </section>
 
       {statusBanner ? (
-        <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-4 py-2.5 font-mono text-xs text-emerald-200">
+        <div className="badge-success rounded-xl px-4 py-2.5 font-mono text-xs">
           ✓ {statusBanner}
         </div>
       ) : null}
       {errorBanner ? (
-        <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 font-mono text-xs text-rose-200">
+        <div className="badge-danger rounded-xl px-4 py-2.5 font-mono text-xs">
           {errorBanner}
         </div>
       ) : null}
 
       {/* Repository variable matrix */}
       {rows.length === 0 ? (
-        <section className="rounded-2xl border border-dashed border-slate-700/80 bg-slate-950/60 px-6 py-16 text-center">
-          <h2 className="text-base font-semibold text-white">
+        <section className="surface-card rounded-2xl px-6 py-16 text-center">
+          <h2 className="text-base font-semibold text-[var(--text-primary)]">
             No connected repositories yet
           </h2>
-          <p className="mx-auto mt-2 max-w-md text-xs leading-6 text-slate-400">
+          <p className="mx-auto mt-2 max-w-md text-xs leading-6 text-[var(--text-secondary)]">
             Connect your GitHub repositories first to inspect and bulk-upgrade
             their agent model variables from one place.
           </p>
           {installUrl ? (
             <a
               href={installUrl}
-              className="mt-5 inline-flex rounded-xl border border-cyan-400/50 bg-cyan-500/20 px-4 py-2 text-xs font-semibold text-cyan-100 hover:bg-cyan-500/30"
+              className="btn-primary mt-5 inline-flex rounded-lg px-4 py-2 text-xs font-semibold"
             >
               + Connect GitHub Repos →
             </a>
           ) : null}
         </section>
       ) : (
-        <section className="overflow-hidden rounded-2xl border border-slate-800/90 bg-slate-950/75">
-          <div className="flex items-center justify-between border-b border-slate-800/80 px-4 py-3">
-            <label className="inline-flex cursor-pointer items-center gap-2 font-mono text-xs text-slate-300">
+        <section className="surface-card overflow-hidden rounded-2xl">
+          <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-4 py-3">
+            <label className="inline-flex cursor-pointer items-center gap-2 font-mono text-xs text-[var(--text-secondary)]">
               <input
                 type="checkbox"
                 checked={allSelected}
                 onChange={toggleSelectAll}
-                className="h-4 w-4 rounded border-slate-600 bg-slate-900 accent-cyan-400"
+                className="h-4 w-4 rounded accent-[var(--accent)]"
               />
-              <span>
+              <span className="tabular-nums">
                 Select all ({selectedIds.length}/{rows.length} repositories)
               </span>
             </label>
@@ -352,25 +362,25 @@ export function FleetConsole({ initialRows, installUrl }: FleetConsoleProps) {
           <div className="overflow-x-auto">
             <table className="w-full min-w-[780px] border-collapse text-left">
               <thead>
-                <tr className="border-b border-slate-800/80 bg-slate-900/50 font-mono text-[11px] uppercase tracking-wider text-slate-400">
+                <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
                   <th className="w-10 px-4 py-3" />
-                  <th className="px-4 py-3">Repository</th>
+                  <th className="px-4 py-3 font-medium">Repository</th>
                   {FLEET_VARIABLE_NAMES.map((varName) => (
-                    <th key={varName} className="px-4 py-3">
+                    <th key={varName} className="px-4 py-3 font-medium">
                       {varName}
                     </th>
                   ))}
-                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3 font-medium">Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/70 font-mono text-xs">
+              <tbody className="divide-y divide-[var(--border-subtle)] font-mono text-xs">
                 {rows.map((row) => {
                   const checked = selectedIds.includes(row.repoId);
                   const upgradeRes = rowResults[row.repoId];
                   return (
                     <tr
                       key={row.repoId}
-                      className="transition hover:bg-slate-900/40"
+                      className="transition hover:bg-[var(--bg-hover)]"
                     >
                       <td className="px-4 py-3">
                         <input
@@ -378,14 +388,14 @@ export function FleetConsole({ initialRows, installUrl }: FleetConsoleProps) {
                           checked={checked}
                           onChange={() => toggleRow(row.repoId)}
                           aria-label={`Select ${row.fullName}`}
-                          className="h-4 w-4 rounded border-slate-600 bg-slate-900 accent-cyan-400"
+                          className="h-4 w-4 rounded accent-[var(--accent)]"
                         />
                       </td>
                       <td className="px-4 py-3">
-                        <div className="font-semibold text-slate-100">
+                        <div className="font-semibold text-[var(--text-primary)]">
                           {row.fullName}
                         </div>
-                        <div className="text-[10px] text-slate-500">
+                        <div className="text-[10px] text-[var(--text-muted)]">
                           {row.defaultBranch} ·{" "}
                           {row.isPrivate ? "private" : "public"}
                         </div>
@@ -397,16 +407,14 @@ export function FleetConsole({ initialRows, installUrl }: FleetConsoleProps) {
                           <td key={varName} className="px-4 py-3">
                             {val ? (
                               <span
-                                className={`inline-block rounded-md border px-2 py-0.5 text-[11px] ${
-                                  isLatest
-                                    ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-200"
-                                    : "border-slate-700 bg-slate-900 text-slate-200"
+                                className={`inline-block rounded-md px-2 py-0.5 text-[11px] font-medium ${
+                                  isLatest ? "badge-success" : "badge-neutral"
                                 }`}
                               >
                                 {val}
                               </span>
                             ) : (
-                              <span className="text-slate-600">—</span>
+                              <span className="text-[var(--text-muted)]">—</span>
                             )}
                           </td>
                         );
@@ -414,16 +422,20 @@ export function FleetConsole({ initialRows, installUrl }: FleetConsoleProps) {
                       <td className="px-4 py-3 text-[11px]">
                         {upgradeRes ? (
                           upgradeRes.ok ? (
-                            <span className="text-emerald-300">✓ Updated</span>
+                            <span className="font-medium text-[var(--success-fg)]">
+                              ✓ Updated
+                            </span>
                           ) : (
-                            <span className="text-rose-300">
+                            <span className="text-[var(--danger-fg)]">
                               {upgradeRes.error ?? "Failed"}
                             </span>
                           )
                         ) : row.error ? (
-                          <span className="text-amber-300">{row.error}</span>
+                          <span className="text-[var(--warning-fg)]">
+                            {row.error}
+                          </span>
                         ) : (
-                          <span className="text-slate-500">Ready</span>
+                          <span className="text-[var(--text-muted)]">Ready</span>
                         )}
                       </td>
                     </tr>

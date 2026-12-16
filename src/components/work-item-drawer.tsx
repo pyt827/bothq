@@ -97,6 +97,7 @@ interface WorkItemDrawerProps {
 }
 
 function formatTimestamp(iso: string): string {
+  if (!iso) return "";
   try {
     return iso.replace("T", " ").slice(0, 16) + " UTC";
   } catch {
@@ -106,46 +107,30 @@ function formatTimestamp(iso: string): string {
 
 function getMergeBadge(pr: NonNullable<ThreadResponse["pullRequest"]>) {
   if (pr.merged) {
-    return {
-      label: "Merged",
-      className: "border-violet-500/40 bg-violet-500/15 text-violet-200",
-    };
+    return { label: "Merged", className: "badge-success" };
   }
   if (pr.draft) {
-    return {
-      label: "Draft PR",
-      className: "border-slate-700 bg-slate-800/80 text-slate-300",
-    };
+    return { label: "Draft PR", className: "badge-neutral" };
   }
   if (pr.mergeable === true && pr.mergeableState === "clean") {
-    return {
-      label: "Mergeable",
-      className: "border-emerald-500/40 bg-emerald-500/15 text-emerald-200",
-    };
+    return { label: "Mergeable", className: "badge-success" };
   }
   if (pr.mergeable === false || pr.mergeableState === "dirty") {
-    return {
-      label: "Merge Conflict",
-      className: "border-rose-500/40 bg-rose-500/15 text-rose-200",
-    };
+    return { label: "Merge Conflict", className: "badge-danger" };
   }
   return {
-    label: pr.mergeableState ? `PR: ${pr.mergeableState}` : "Checking mergeability",
-    className: "border-amber-500/35 bg-amber-500/10 text-amber-200",
+    label: pr.mergeableState
+      ? `PR: ${pr.mergeableState}`
+      : "Checking mergeability",
+    className: "badge-warning",
   };
 }
 
-function getRunStatusStyle(status: string): string {
-  if (status === "succeeded") {
-    return "border-emerald-500/35 bg-emerald-500/10 text-emerald-300";
-  }
-  if (status === "failed") {
-    return "border-rose-500/35 bg-rose-500/10 text-rose-300";
-  }
-  if (status === "running") {
-    return "border-cyan-500/35 bg-cyan-500/10 text-cyan-200";
-  }
-  return "border-slate-700 bg-slate-900 text-slate-400";
+function getRunStatusClass(status: string): string {
+  if (status === "succeeded") return "badge-success";
+  if (status === "failed") return "badge-danger";
+  if (status === "running") return "badge-info";
+  return "badge-neutral";
 }
 
 function WorkItemDrawerContent({
@@ -205,7 +190,6 @@ function WorkItemDrawerContent({
     setRefreshing(false);
   }, [loadThreadData]);
 
-  // Initial fetch + silent 15-second polling while drawer is open
   useEffect(() => {
     let active = true;
     const controller = new AbortController();
@@ -241,7 +225,6 @@ function WorkItemDrawerContent({
     };
   }, [loadThreadData]);
 
-  // Close drawer on Escape
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") onClose();
@@ -371,7 +354,8 @@ function WorkItemDrawerContent({
 
   return (
     <div
-      className="fixed inset-0 z-40 flex justify-end bg-black/70 backdrop-blur-xs"
+      className="fixed inset-0 z-40 flex justify-end backdrop-blur-xs"
+      style={{ backgroundColor: "var(--bg-overlay)" }}
       role="dialog"
       aria-modal="true"
       aria-label={`Bot conversation for ${item.repoFullName} #${item.githubNumber}`}
@@ -379,31 +363,36 @@ function WorkItemDrawerContent({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="flex h-full w-full max-w-2xl flex-col border-l border-slate-800 bg-[#080d17] shadow-2xl shadow-black/70">
+      <div
+        className="flex h-full w-full max-w-2xl flex-col border-l border-[var(--border-subtle)] bg-[var(--bg-surface)]"
+        style={{ boxShadow: "var(--shadow-overlay)" }}
+      >
         {/* Top Header */}
-        <header className="flex items-start justify-between gap-3 border-b border-slate-800/90 px-5 py-4">
-          <div className="min-w-0 flex-1 space-y-1">
-            <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-slate-400">
+        <header className="flex items-start justify-between gap-3 border-b border-[var(--border-subtle)] px-6 py-4">
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-[var(--text-muted)]">
               <span className="truncate">{item.repoFullName}</span>
-              <span className="text-slate-200">#{item.githubNumber}</span>
-              <span className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-[10px] text-slate-300">
+              <span className="font-medium text-[var(--text-primary)] tabular-nums">
+                #{item.githubNumber}
+              </span>
+              <span className="badge-neutral rounded px-1.5 py-0.5 text-[10px]">
                 {kind}
               </span>
-              <span className="rounded border border-cyan-500/30 bg-cyan-500/10 px-1.5 py-0.5 text-[10px] text-cyan-200">
+              <span className="badge-info rounded px-1.5 py-0.5 text-[10px]">
                 {column}
               </span>
             </div>
-            <h2 className="text-base font-semibold leading-6 text-white">
+            <h2 className="text-base font-semibold leading-6 tracking-[-0.015em] text-[var(--text-primary)]">
               {liveWorkItem?.title ?? item.title}
             </h2>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5">
             <button
               type="button"
               onClick={() => void handleManualRefresh()}
               disabled={refreshing || loading}
-              className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-mono text-[11px] text-slate-300 transition hover:border-cyan-500/40 hover:text-cyan-200 disabled:opacity-50"
+              className="btn-secondary rounded-lg px-2.5 py-1.5 text-xs font-medium disabled:opacity-50"
             >
               {refreshing ? "Refreshing…" : "Refresh"}
             </button>
@@ -411,15 +400,15 @@ function WorkItemDrawerContent({
               href={item.htmlUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-mono text-[11px] text-slate-200 transition hover:border-cyan-500/40 hover:text-cyan-200"
+              className="btn-secondary rounded-lg px-2.5 py-1.5 text-xs font-medium"
             >
-              Open on GitHub ↗
+              GitHub ↗
             </a>
             <button
               type="button"
               onClick={onClose}
               aria-label="Close drawer"
-              className="rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 font-mono text-xs text-slate-400 transition hover:border-slate-600 hover:text-white"
+              className="btn-ghost rounded-lg px-2 py-1.5 font-mono text-xs"
             >
               ✕
             </button>
@@ -427,51 +416,59 @@ function WorkItemDrawerContent({
         </header>
 
         {/* Metadata strip */}
-        <div className="flex flex-wrap items-center gap-2 border-b border-slate-800/80 bg-slate-950/60 px-5 py-2.5 font-mono text-[11px]">
+        <div className="flex flex-wrap items-center gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-6 py-2.5 font-mono text-[11px]">
           {assigneeAgent ? (
-            <span className="rounded-md border border-cyan-500/35 bg-cyan-500/10 px-2 py-0.5 text-cyan-200">
+            <span className="badge-info rounded-md px-2 py-0.5">
               agent:{assigneeAgent}
             </span>
           ) : (
-            <span className="rounded-md border border-slate-800 bg-slate-900 px-2 py-0.5 text-slate-500">
+            <span className="badge-neutral rounded-md px-2 py-0.5">
               unassigned
             </span>
           )}
 
           {priority ? (
-            <span className="rounded-md border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 uppercase text-amber-200">
+            <span
+              className={`rounded-md px-2 py-0.5 uppercase ${
+                priority === "p0"
+                  ? "badge-danger"
+                  : priority === "p1"
+                    ? "badge-warning"
+                    : "badge-info"
+              }`}
+            >
               {priority}
             </span>
           ) : null}
 
-          <span className="rounded-md border border-slate-700/80 bg-slate-900 px-2 py-0.5 text-slate-300">
+          <span className="badge-neutral rounded-md px-2 py-0.5 tabular-nums">
             round {currentRound}/{maxRounds}
           </span>
 
           {pullRequest ? (
             <span
-              className={`rounded-md border px-2 py-0.5 ${getMergeBadge(pullRequest).className}`}
+              className={`rounded-md px-2 py-0.5 ${getMergeBadge(pullRequest).className}`}
             >
               {getMergeBadge(pullRequest).label}
             </span>
           ) : null}
 
           {liveWorkItem?.headBranch && liveWorkItem?.baseBranch ? (
-            <span className="truncate text-[10px] text-slate-500">
+            <span className="truncate text-[10px] text-[var(--text-muted)]">
               {liveWorkItem.headBranch} → {liveWorkItem.baseBranch}
             </span>
           ) : null}
 
-          <span className="ml-auto text-[10px] text-slate-500">
+          <span className="ml-auto text-[10px] text-[var(--text-muted)]">
             auto-sync 15s
           </span>
         </div>
 
         {/* Recent workflow runs strip */}
         {agentRuns.length > 0 ? (
-          <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-800/80 bg-[#060a12] px-5 py-2">
-            <span className="font-mono text-[10px] uppercase tracking-wider text-slate-500">
-              Runs:
+          <div className="flex flex-wrap items-center gap-1.5 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-6 py-2">
+            <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+              Runs
             </span>
             {agentRuns.slice(0, 4).map((run) =>
               run.githubRunUrl ? (
@@ -480,14 +477,14 @@ function WorkItemDrawerContent({
                   href={run.githubRunUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className={`rounded border px-2 py-0.5 font-mono text-[10px] transition hover:brightness-125 ${getRunStatusStyle(run.status)}`}
+                  className={`rounded px-2 py-0.5 font-mono text-[10px] transition hover:opacity-80 ${getRunStatusClass(run.status)}`}
                 >
                   {run.agentProvider} · {run.status} ↗
                 </a>
               ) : (
                 <span
                   key={run.id}
-                  className={`rounded border px-2 py-0.5 font-mono text-[10px] ${getRunStatusStyle(run.status)}`}
+                  className={`rounded px-2 py-0.5 font-mono text-[10px] ${getRunStatusClass(run.status)}`}
                 >
                   {run.agentProvider} · {run.status}
                 </span>
@@ -497,36 +494,36 @@ function WorkItemDrawerContent({
         ) : null}
 
         {/* Scrollable body + conversation timeline */}
-        <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
+        <div className="flex-1 space-y-4 overflow-y-auto bg-[var(--bg-canvas)] px-6 py-5">
           {loading ? (
-            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-6 text-center font-mono text-xs text-slate-400">
+            <div className="surface-card rounded-xl p-6 text-center text-xs text-[var(--text-muted)]">
               Loading live GitHub thread…
             </div>
           ) : null}
 
           {loadError ? (
-            <div className="rounded-xl border border-rose-500/35 bg-rose-500/10 p-4 text-xs text-rose-200">
+            <div className="badge-danger rounded-xl p-4 text-xs">
               {loadError}
             </div>
           ) : null}
 
           {detail?.githubError ? (
-            <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 font-mono text-xs text-amber-200">
+            <div className="badge-warning rounded-xl p-3 font-mono text-xs">
               {detail.githubError}
             </div>
           ) : null}
 
           {/* Original Issue/PR Body */}
           {!loading ? (
-            <article className="rounded-2xl border border-slate-800/90 bg-slate-950/75 p-4">
-              <div className="flex items-center justify-between gap-2 border-b border-slate-800/70 pb-2 font-mono text-[11px] text-slate-400">
-                <span>
+            <article className="surface-card rounded-xl p-4">
+              <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-2.5 font-mono text-[11px] text-[var(--text-muted)]">
+                <span className="font-medium text-[var(--text-secondary)]">
                   @{liveWorkItem?.authorLogin ?? "author"} · Description
                 </span>
                 <span>{formatTimestamp(liveWorkItem?.updatedAt ?? "")}</span>
               </div>
-              <pre className="mt-3 whitespace-pre-wrap break-words font-sans text-xs leading-6 text-slate-200">
-                {liveWorkItem?.body?.trim() || "_No description provided._"}
+              <pre className="mt-3 whitespace-pre-wrap break-words font-sans text-[13px] leading-6 text-[var(--text-primary)]">
+                {liveWorkItem?.body?.trim() || "No description provided."}
               </pre>
             </article>
           ) : null}
@@ -534,23 +531,30 @@ function WorkItemDrawerContent({
           {/* Timeline comments */}
           {!loading ? (
             <div className="space-y-3">
-              <div className="flex items-center justify-between font-mono text-[11px] text-slate-500">
-                <span>CONVERSATION TIMELINE ({comments.length})</span>
+              <div className="font-mono text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+                Timeline ({comments.length})
               </div>
 
               {comments.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-slate-800 p-5 text-center font-mono text-xs text-slate-500">
+                <div className="rounded-xl border border-dashed border-[var(--border-strong)] p-6 text-center text-xs text-[var(--text-muted)]">
                   No comments yet. Send a command below to wake your Bot.
                 </div>
               ) : (
                 comments.map((comment) => (
                   <article
                     key={comment.id}
-                    className={`rounded-2xl border p-4 ${
+                    className="rounded-xl border p-4"
+                    style={
                       comment.isBot
-                        ? "border-cyan-500/30 bg-cyan-950/20"
-                        : "border-slate-800/90 bg-slate-900/60"
-                    }`}
+                        ? {
+                            backgroundColor: "var(--info-bg)",
+                            borderColor: "var(--info-border)",
+                          }
+                        : {
+                            backgroundColor: "var(--bg-surface)",
+                            borderColor: "var(--border-subtle)",
+                          }
+                    }
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
@@ -558,21 +562,19 @@ function WorkItemDrawerContent({
                           <img
                             src={comment.authorAvatarUrl}
                             alt={comment.authorLogin}
-                            className="h-5 w-5 rounded-full border border-slate-700 object-cover"
+                            className="h-5 w-5 rounded-full object-cover"
                           />
                         ) : (
-                          <span className="flex h-5 w-5 items-center justify-center rounded-full bg-slate-800 font-mono text-[9px] text-slate-300">
+                          <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[var(--bg-subtle)] font-mono text-[9px] font-medium text-[var(--text-secondary)]">
                             {comment.authorLogin.slice(0, 2).toUpperCase()}
                           </span>
                         )}
-                        <span className="font-mono text-xs font-medium text-slate-100">
+                        <span className="font-mono text-xs font-semibold text-[var(--text-primary)]">
                           @{comment.authorLogin}
                         </span>
                         <span
-                          className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${
-                            comment.isBot
-                              ? "border border-cyan-500/35 bg-cyan-500/15 text-cyan-200"
-                              : "border border-slate-700 bg-slate-800 text-slate-300"
+                          className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-medium ${
+                            comment.isBot ? "badge-info" : "badge-neutral"
                           }`}
                         >
                           {comment.isBot ? "BOT" : "HUMAN"}
@@ -582,12 +584,12 @@ function WorkItemDrawerContent({
                         href={comment.htmlUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="font-mono text-[10px] text-slate-500 hover:text-cyan-300"
+                        className="font-mono text-[10px] text-[var(--text-muted)] transition hover:text-[var(--text-primary)]"
                       >
                         {formatTimestamp(comment.createdAt)} ↗
                       </a>
                     </div>
-                    <pre className="mt-2.5 whitespace-pre-wrap break-words font-sans text-xs leading-6 text-slate-200">
+                    <pre className="mt-2.5 whitespace-pre-wrap break-words font-sans text-[13px] leading-6 text-[var(--text-primary)]">
                       {comment.body}
                     </pre>
                   </article>
@@ -599,27 +601,27 @@ function WorkItemDrawerContent({
         </div>
 
         {/* Bottom Commander Action Bar + Direct Chat Input */}
-        <footer className="space-y-3 border-t border-slate-800/90 bg-[#060a12] px-5 py-4">
+        <footer className="space-y-3 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-6 py-4">
           {actionNotice ? (
-            <div className="rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-3 py-1.5 font-mono text-[11px] text-emerald-200">
+            <div className="badge-success rounded-lg px-3 py-1.5 font-mono text-xs">
               ✓ {actionNotice}
             </div>
           ) : null}
           {actionError ? (
-            <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-1.5 font-mono text-[11px] text-rose-200">
+            <div className="badge-danger rounded-lg px-3 py-1.5 font-mono text-xs">
               {actionError}
             </div>
           ) : null}
 
-          {/* Quick command buttons */}
-          <div className="flex flex-wrap items-center gap-2">
+          {/* Quick command bar */}
+          <div className="flex flex-wrap items-center gap-1.5">
             {kind === "PR" ? (
               <>
                 <button
                   type="button"
                   disabled={Boolean(runningAction)}
                   onClick={() => void handleQuickAction("codex_fix")}
-                  className="rounded-lg border border-cyan-500/35 bg-cyan-500/10 px-2.5 py-1.5 font-mono text-[11px] font-medium text-cyan-200 transition hover:bg-cyan-500/20 disabled:opacity-50"
+                  className="btn-info-soft rounded-lg px-2.5 py-1.5 font-mono text-[11px] font-medium disabled:opacity-50"
                 >
                   {runningAction === "codex_fix" ? "Sending…" : "/codex-fix"}
                 </button>
@@ -627,7 +629,7 @@ function WorkItemDrawerContent({
                   type="button"
                   disabled={Boolean(runningAction)}
                   onClick={() => void handleQuickAction("codex_review")}
-                  className="rounded-lg border border-violet-500/35 bg-violet-500/10 px-2.5 py-1.5 font-mono text-[11px] font-medium text-violet-200 transition hover:bg-violet-500/20 disabled:opacity-50"
+                  className="btn-secondary rounded-lg px-2.5 py-1.5 font-mono text-[11px] font-medium disabled:opacity-50"
                 >
                   {runningAction === "codex_review"
                     ? "Requesting…"
@@ -635,15 +637,15 @@ function WorkItemDrawerContent({
                 </button>
                 {isOpen ? (
                   confirmMerge ? (
-                    <div className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-400/50 bg-emerald-500/15 px-2 py-1">
-                      <span className="font-mono text-[11px] text-emerald-200">
+                    <div className="badge-success inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1">
+                      <span className="text-[11px] font-medium">
                         Confirm squash merge?
                       </span>
                       <button
                         type="button"
                         disabled={Boolean(runningAction)}
                         onClick={() => void handleQuickAction("squash_merge")}
-                        className="rounded bg-emerald-500 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
+                        className="btn-primary rounded px-2 py-0.5 text-[11px] font-semibold disabled:opacity-50"
                       >
                         {runningAction === "squash_merge"
                           ? "Merging…"
@@ -652,7 +654,7 @@ function WorkItemDrawerContent({
                       <button
                         type="button"
                         onClick={() => setConfirmMerge(false)}
-                        className="rounded border border-slate-700 px-1.5 py-0.5 font-mono text-[10px] text-slate-300"
+                        className="btn-ghost rounded px-1.5 py-0.5 text-[11px]"
                       >
                         Cancel
                       </button>
@@ -662,7 +664,7 @@ function WorkItemDrawerContent({
                       type="button"
                       disabled={Boolean(runningAction)}
                       onClick={() => setConfirmMerge(true)}
-                      className="rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1.5 font-mono text-[11px] font-semibold text-emerald-200 transition hover:bg-emerald-500/25 disabled:opacity-50"
+                      className="btn-success-soft rounded-lg px-2.5 py-1.5 text-[11px] font-semibold disabled:opacity-50"
                     >
                       Squash Merge
                     </button>
@@ -675,7 +677,7 @@ function WorkItemDrawerContent({
                   type="button"
                   disabled={Boolean(runningAction)}
                   onClick={() => void handleQuickAction("dispatch_ready")}
-                  className="rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1.5 font-mono text-[11px] font-semibold text-emerald-200 transition hover:bg-emerald-500/25 disabled:opacity-50"
+                  className="btn-success-soft rounded-lg px-2.5 py-1.5 text-[11px] font-semibold disabled:opacity-50"
                 >
                   {runningAction === "dispatch_ready"
                     ? "Dispatching…"
@@ -685,7 +687,7 @@ function WorkItemDrawerContent({
                   type="button"
                   disabled={Boolean(runningAction)}
                   onClick={() => setSwitchAgentOpen((open) => !open)}
-                  className="rounded-lg border border-cyan-500/35 bg-cyan-500/10 px-2.5 py-1.5 font-mono text-[11px] font-medium text-cyan-200 transition hover:bg-cyan-500/20 disabled:opacity-50"
+                  className="btn-secondary rounded-lg px-2.5 py-1.5 text-[11px] font-medium disabled:opacity-50"
                 >
                   Switch Agent
                 </button>
@@ -693,7 +695,7 @@ function WorkItemDrawerContent({
                   type="button"
                   disabled={Boolean(runningAction)}
                   onClick={() => void handleQuickAction("codex_fix")}
-                  className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-mono text-[11px] text-slate-200 transition hover:border-cyan-500/40 disabled:opacity-50"
+                  className="btn-info-soft rounded-lg px-2.5 py-1.5 font-mono text-[11px] font-medium disabled:opacity-50"
                 >
                   /codex-fix
                 </button>
@@ -704,7 +706,7 @@ function WorkItemDrawerContent({
               type="button"
               disabled={Boolean(runningAction)}
               onClick={() => void handleQuickAction("escalate_human")}
-              className="rounded-lg border border-rose-500/35 bg-rose-500/10 px-2.5 py-1.5 font-mono text-[11px] text-rose-200 transition hover:bg-rose-500/20 disabled:opacity-50"
+              className="btn-danger-soft rounded-lg px-2.5 py-1.5 text-[11px] font-medium disabled:opacity-50"
             >
               Needs Human
             </button>
@@ -714,7 +716,7 @@ function WorkItemDrawerContent({
                 type="button"
                 disabled={Boolean(runningAction)}
                 onClick={() => void handleQuickAction("close_item")}
-                className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-mono text-[11px] text-slate-300 transition hover:border-slate-500 hover:text-white disabled:opacity-50"
+                className="btn-secondary rounded-lg px-2.5 py-1.5 text-[11px] font-medium disabled:opacity-50"
               >
                 Close
               </button>
@@ -723,7 +725,7 @@ function WorkItemDrawerContent({
                 type="button"
                 disabled={Boolean(runningAction)}
                 onClick={() => void handleQuickAction("reopen_item")}
-                className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-mono text-[11px] text-slate-300 transition hover:border-emerald-500/40 hover:text-emerald-200 disabled:opacity-50"
+                className="btn-secondary rounded-lg px-2.5 py-1.5 text-[11px] font-medium disabled:opacity-50"
               >
                 Reopen
               </button>
@@ -732,8 +734,8 @@ function WorkItemDrawerContent({
 
           {/* Inline Switch Agent selector */}
           {switchAgentOpen ? (
-            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-cyan-500/30 bg-slate-950/90 p-2.5">
-              <span className="font-mono text-[11px] text-slate-400">
+            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-2.5">
+              <span className="text-xs text-[var(--text-secondary)]">
                 Target agent:
               </span>
               <select
@@ -741,7 +743,7 @@ function WorkItemDrawerContent({
                 onChange={(e) =>
                   setSelectedAgent(e.target.value as AssignableAgent)
                 }
-                className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 font-mono text-xs text-slate-100 outline-none"
+                className="input-field rounded-lg px-2.5 py-1 font-mono text-xs"
               >
                 {ASSIGNABLE_AGENTS.map((agent) => (
                   <option key={agent} value={agent}>
@@ -757,7 +759,7 @@ function WorkItemDrawerContent({
                     agent: selectedAgent,
                   })
                 }
-                className="rounded-lg border border-cyan-400/50 bg-cyan-500/20 px-3 py-1 font-mono text-xs font-semibold text-cyan-100 hover:bg-cyan-500/30 disabled:opacity-50"
+                className="btn-primary rounded-lg px-3 py-1 text-xs font-semibold disabled:opacity-50"
               >
                 {runningAction === "switch_agent" ? "Switching…" : "Apply"}
               </button>
@@ -777,17 +779,17 @@ function WorkItemDrawerContent({
                 }
               }}
               placeholder="Write a direct instruction or comment to wake the Bot (Cmd/Ctrl + Enter to send)…"
-              className="w-full resize-none rounded-xl border border-slate-800 bg-slate-950 px-3.5 py-2.5 text-xs leading-5 text-slate-100 placeholder-slate-500 outline-none transition focus:border-cyan-500/60"
+              className="input-field w-full resize-none rounded-xl px-3.5 py-2.5 text-xs leading-5"
             />
             <div className="flex items-center justify-between">
-              <span className="font-mono text-[10px] text-slate-500">
+              <span className="font-mono text-[10px] text-[var(--text-muted)]">
                 Cmd/Ctrl + Enter · Posts directly to GitHub thread
               </span>
               <button
                 type="button"
                 disabled={sendingComment || !commentInput.trim()}
                 onClick={() => void handleSendComment()}
-                className="rounded-xl border border-cyan-400/50 bg-cyan-500/20 px-4 py-1.5 font-mono text-xs font-semibold text-cyan-100 transition hover:bg-cyan-500/30 disabled:cursor-not-allowed disabled:opacity-50"
+                className="btn-primary rounded-lg px-4 py-1.5 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {sendingComment ? "Sending…" : "Send Command →"}
               </button>
