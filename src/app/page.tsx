@@ -1,5 +1,11 @@
+/* eslint-disable @next/next/no-img-element */
 import Link from "next/link";
+import {
+  getMissingGithubConfigKeys,
+  isGithubAppConfigured,
+} from "@/lib/github-config";
 import { EXPECTED_TABLES_COUNT, getHealthStatus } from "@/lib/health";
+import { getCurrentUser } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
@@ -57,13 +63,17 @@ function getDbBadge(db: "connected" | "unconfigured" | "error") {
 }
 
 export default async function HomePage() {
-  const health = await getHealthStatus();
+  const [health, user] = await Promise.all([
+    getHealthStatus(),
+    getCurrentUser(),
+  ]);
+  const githubConfigured = isGithubAppConfigured();
+  const missingKeys = githubConfigured ? [] : getMissingGithubConfigKeys();
   const dbMeta = getDbBadge(health.db);
   const schemaReady = health.tablesCount >= EXPECTED_TABLES_COUNT;
 
   return (
     <div className="relative min-h-screen overflow-hidden bg-[#060a12] text-slate-100">
-      {/* Subtle control-plane background grid */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,_rgba(14,165,233,0.12),_transparent_55%),linear-gradient(to_right,rgba(148,163,184,0.04)_1px,transparent_1px),linear-gradient(to_bottom,rgba(148,163,184,0.04)_1px,transparent_1px)] bg-[size:100%_100%,36px_36px,36px_36px]"
@@ -82,7 +92,7 @@ export default async function HomePage() {
                   BotHQ
                 </span>
                 <span className="rounded-md border border-slate-700/80 bg-slate-900 px-2 py-0.5 font-mono text-[11px] text-slate-400">
-                  Day 1 Control Plane
+                  Control Plane
                 </span>
               </div>
               <p className="text-xs text-slate-400">
@@ -98,17 +108,50 @@ export default async function HomePage() {
               <span className={`h-2 w-2 rounded-full ${dbMeta.dotClass}`} />
               {dbMeta.pill}
             </span>
-            <Link
-              href="/api/health"
-              className="rounded-lg border border-slate-800 bg-slate-900/80 px-3 py-1.5 font-mono text-xs text-slate-300 transition hover:border-cyan-500/40 hover:text-cyan-200"
-            >
-              GET /api/health →
-            </Link>
+
+            {githubConfigured ? (
+              user ? (
+                <div className="flex items-center gap-2.5">
+                  <div className="flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/80 px-2.5 py-1.5">
+                    {user.avatarUrl ? (
+                      <img
+                        src={user.avatarUrl}
+                        alt={user.login}
+                        className="h-5 w-5 rounded-full object-cover"
+                      />
+                    ) : null}
+                    <span className="font-mono text-xs text-slate-200">
+                      @{user.login}
+                    </span>
+                  </div>
+                  <Link
+                    href="/dashboard"
+                    className="rounded-lg border border-cyan-400/50 bg-cyan-500/20 px-3.5 py-1.5 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-500/30"
+                  >
+                    Open Dashboard →
+                  </Link>
+                </div>
+              ) : (
+                <Link
+                  href="/api/auth/github"
+                  className="rounded-lg border border-cyan-400/50 bg-cyan-500/20 px-3.5 py-1.5 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-500/30"
+                >
+                  Sign in with GitHub
+                </Link>
+              )
+            ) : (
+              <Link
+                href="/setup"
+                className="rounded-lg border border-amber-400/40 bg-amber-500/15 px-3.5 py-1.5 font-mono text-xs font-semibold text-amber-200 transition hover:bg-amber-500/25"
+              >
+                Initialize GitHub App (/setup) →
+              </Link>
+            )}
           </div>
         </header>
 
-        {/* Hero / Positioning */}
-        <section className="space-y-3">
+        {/* Hero / Primary Action */}
+        <section className="space-y-4">
           <p className="font-mono text-xs uppercase tracking-[0.2em] text-cyan-400">
             Zero-Key-Custody · Agent-Agnostic
           </p>
@@ -117,18 +160,88 @@ export default async function HomePage() {
           </h1>
           <p className="max-w-2xl text-sm leading-6 text-slate-400 sm:text-base">
             Coordinate Codex, Claude Code, Gemini CLI, and custom coding agents
-            from one board with read/write isolation and a hard 2-round cap.
-            User LLM API keys stay strictly in your own CI secrets — never in
-            BotHQ&apos;s database.
+            across repositories with real-time Kanban visibility, Signal Inbox,
+            read/write isolation, and a hard 2-round cap. User LLM API keys stay
+            strictly in your own CI secrets — never in BotHQ&apos;s database.
           </p>
+
+          <div className="flex flex-wrap items-center gap-3 pt-1">
+            {githubConfigured ? (
+              user ? (
+                <>
+                  <Link
+                    href="/dashboard"
+                    className="inline-flex items-center gap-2 rounded-xl border border-cyan-400/50 bg-cyan-500/20 px-5 py-2.5 text-sm font-semibold text-cyan-50 transition hover:bg-cyan-500/30"
+                  >
+                    Open Dashboard →
+                  </Link>
+                  <Link
+                    href="/signals"
+                    className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900/90 px-4 py-2.5 text-sm font-medium text-slate-200 transition hover:border-slate-500 hover:text-white"
+                  >
+                    Signal Inbox
+                  </Link>
+                </>
+              ) : (
+                <Link
+                  href="/api/auth/github"
+                  className="inline-flex items-center gap-2 rounded-xl border border-cyan-400/50 bg-cyan-500/20 px-5 py-2.5 text-sm font-semibold text-cyan-50 transition hover:bg-cyan-500/30"
+                >
+                  Sign in with GitHub →
+                </Link>
+              )
+            ) : (
+              <Link
+                href="/setup"
+                className="inline-flex items-center gap-2 rounded-xl border border-amber-400/50 bg-amber-500/20 px-5 py-2.5 text-sm font-semibold text-amber-100 transition hover:bg-amber-500/30"
+              >
+                Initialize GitHub App (/setup) →
+              </Link>
+            )}
+
+            <Link
+              href="/api/health"
+              className="rounded-xl border border-slate-800 bg-slate-900/80 px-4 py-2.5 font-mono text-xs text-slate-300 transition hover:border-cyan-500/40 hover:text-cyan-200"
+            >
+              GET /api/health →
+            </Link>
+          </div>
         </section>
+
+        {/* Unconfigured GitHub App setup callout */}
+        {!githubConfigured ? (
+          <section className="rounded-2xl border border-amber-500/35 bg-amber-500/10 p-5">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="space-y-1">
+                <p className="font-mono text-xs uppercase tracking-wider text-amber-300">
+                  GitHub App Pending Initialization
+                </p>
+                <h2 className="text-base font-semibold text-white">
+                  1-Click GitHub App Setup Ready
+                </h2>
+                <p className="max-w-2xl text-xs leading-5 text-amber-100/80">
+                  GitHub App environment variables are not configured yet (
+                  {missingKeys.length} pending). Launch the built-in Manifest
+                  wizard to register your app with minimal permissions (
+                  <strong className="text-emerald-300">Secrets: No access</strong>
+                  ) and generate ready-to-paste env vars.
+                </p>
+              </div>
+              <Link
+                href="/setup"
+                className="shrink-0 rounded-xl border border-amber-400/50 bg-amber-500/20 px-4 py-2 font-mono text-xs font-semibold text-amber-100 transition hover:bg-amber-500/30"
+              >
+                Launch /setup Wizard →
+              </Link>
+            </div>
+          </section>
+        ) : null}
 
         {/* Real-time self-check cards */}
         <section
           aria-label="Live deployment self-check"
           className="grid gap-4 md:grid-cols-3"
         >
-          {/* Card 1: Database status */}
           <article className="flex flex-col justify-between rounded-2xl border border-slate-800/90 bg-slate-950/70 p-5 shadow-lg shadow-black/20">
             <div className="space-y-3">
               <div className="flex items-center justify-between">
@@ -152,7 +265,6 @@ export default async function HomePage() {
             </div>
           </article>
 
-          {/* Card 2: Auto-migrated tables */}
           <article className="flex flex-col justify-between rounded-2xl border border-slate-800/90 bg-slate-950/70 p-5 shadow-lg shadow-black/20">
             <div className="space-y-3">
               <div className="flex items-center justify-between">
@@ -202,12 +314,11 @@ export default async function HomePage() {
             </div>
           </article>
 
-          {/* Card 3: Runtime mode */}
           <article className="flex flex-col justify-between rounded-2xl border border-slate-800/90 bg-slate-950/70 p-5 shadow-lg shadow-black/20">
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <span className="font-mono text-xs uppercase tracking-wider text-slate-400">
-                  Runtime Mode
+                  Runtime &amp; GitHub App
                 </span>
                 <span className="rounded-md border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 font-mono text-[11px] text-cyan-300">
                   {health.mode === "cloud" ? "CLOUD RUN" : "SELF-HOST"}
@@ -217,126 +328,70 @@ export default async function HomePage() {
                 {health.mode}
               </div>
               <p className="text-xs leading-5 text-slate-400">
-                {health.mode === "cloud"
-                  ? "Running on managed container track (Dockerfile standalone, 0.0.0.0:8080)."
-                  : "Running on zero-CLI self-host track (Vercel + Neon Postgres free tier)."}
+                {githubConfigured
+                  ? "GitHub App active · OAuth login, webhook state machine, and cross-repo sync enabled."
+                  : "GitHub App awaiting /setup initialization · safe fallback mode active."}
               </p>
             </div>
             <div className="mt-5 flex items-center justify-between border-t border-slate-800/80 pt-3 font-mono text-xs text-slate-500">
-              <span>checked</span>
-              <span className="truncate text-slate-300">{health.timestamp}</span>
+              <span>github app</span>
+              <span
+                className={
+                  githubConfigured ? "text-emerald-300" : "text-amber-300"
+                }
+              >
+                {githubConfigured ? "configured" : "pending /setup"}
+              </span>
             </div>
           </article>
         </section>
 
         {/* Architecture & Schema overview */}
-        <section className="grid gap-4 lg:grid-cols-2">
-          <div className="rounded-2xl border border-slate-800/90 bg-slate-950/70 p-5">
-            <h2 className="font-mono text-xs uppercase tracking-wider text-slate-400">
-              Core Schema (8 Business Tables)
-            </h2>
-            <div className="mt-4 flex flex-wrap gap-2">
-              {CORE_TABLES.map((table) => (
-                <span
-                  key={table}
-                  className="rounded-lg border border-slate-800 bg-slate-900/90 px-2.5 py-1 font-mono text-xs text-slate-200"
-                >
-                  {table}
-                </span>
-              ))}
-            </div>
-
-            <h3 className="mt-6 font-mono text-xs uppercase tracking-wider text-slate-400">
-              7-Column Agent Board
-            </h3>
-            <div className="mt-3 flex flex-wrap items-center gap-1.5">
-              {BOARD_COLUMNS.map((col, idx) => (
-                <span key={col} className="inline-flex items-center gap-1.5">
-                  <span
-                    className={`rounded-md border px-2 py-0.5 font-mono text-[11px] ${
-                      col === "NEEDS_HUMAN"
-                        ? "border-rose-500/30 bg-rose-500/10 text-rose-300"
-                        : col === "DONE"
-                          ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
-                          : "border-slate-800 bg-slate-900 text-slate-300"
-                    }`}
-                  >
-                    {col}
-                  </span>
-                  {idx < BOARD_COLUMNS.length - 1 ? (
-                    <span className="text-xs text-slate-600">→</span>
-                  ) : null}
-                </span>
-              ))}
-            </div>
-          </div>
-
-          {/* Next Steps: Day 2 Onboarding */}
-          <div className="rounded-2xl border border-slate-800/90 bg-slate-950/70 p-5">
-            <div className="flex items-center justify-between">
-              <h2 className="font-mono text-xs uppercase tracking-wider text-cyan-400">
-                Next Steps · Day 2 Onboarding
+        <section className="rounded-2xl border border-slate-800/90 bg-slate-950/70 p-5">
+          <div className="grid gap-6 lg:grid-cols-2">
+            <div>
+              <h2 className="font-mono text-xs uppercase tracking-wider text-slate-400">
+                Core Schema (8 Business Tables)
               </h2>
-              <span className="font-mono text-[11px] text-slate-500">
-                GitHub App Ready
-              </span>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {CORE_TABLES.map((table) => (
+                  <span
+                    key={table}
+                    className="rounded-lg border border-slate-800 bg-slate-900/90 px-2.5 py-1 font-mono text-xs text-slate-200"
+                  >
+                    {table}
+                  </span>
+                ))}
+              </div>
             </div>
-            <ol className="mt-4 space-y-3.5 text-sm text-slate-300">
-              <li className="flex gap-3">
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-cyan-500/40 bg-cyan-500/10 font-mono text-xs text-cyan-300">
-                  1
-                </span>
-                <div>
-                  <div className="font-medium text-white">
-                    Connect your GitHub App
-                  </div>
-                  <p className="mt-0.5 text-xs leading-5 text-slate-400">
-                    Configure{" "}
-                    <code className="text-slate-300">GITHUB_APP_ID</code>,{" "}
-                    <code className="text-slate-300">
-                      GITHUB_APP_PRIVATE_KEY
-                    </code>
-                    , and{" "}
-                    <code className="text-slate-300">GITHUB_WEBHOOK_SECRET</code>{" "}
-                    in your deployment environment to register repositories.
-                  </p>
-                </div>
-              </li>
-              <li className="flex gap-3">
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-cyan-500/40 bg-cyan-500/10 font-mono text-xs text-cyan-300">
-                  2
-                </span>
-                <div>
-                  <div className="font-medium text-white">
-                    Enable Read/Write Isolated Agent Dispatch
-                  </div>
-                  <p className="mt-0.5 text-xs leading-5 text-slate-400">
-                    Add your BYOK model key to GitHub Actions Secrets and label
-                    an issue <code className="text-slate-300">agent:plan</code>{" "}
-                    (read-only) or{" "}
-                    <code className="text-slate-300">agent:implement</code>{" "}
-                    (isolated PR branch, max 2 rounds).
-                  </p>
-                </div>
-              </li>
-              <li className="flex gap-3">
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-cyan-500/40 bg-cyan-500/10 font-mono text-xs text-cyan-300">
-                  3
-                </span>
-                <div>
-                  <div className="font-medium text-white">
-                    Stream Issues &amp; PRs into SIGNAL_INBOX
-                  </div>
-                  <p className="mt-0.5 text-xs leading-5 text-slate-400">
-                    Once installed on a repository, webhooks populate{" "}
-                    <code className="text-slate-300">WebhookDelivery</code>,{" "}
-                    <code className="text-slate-300">ManagedRepo</code>, and{" "}
-                    <code className="text-slate-300">WorkItem</code>{" "}
-                    idempotently.
-                  </p>
-                </div>
-              </li>
-            </ol>
+
+            <div>
+              <h2 className="font-mono text-xs uppercase tracking-wider text-slate-400">
+                7-Column Agent Board
+              </h2>
+              <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                {BOARD_COLUMNS.map((col, idx) => (
+                  <span key={col} className="inline-flex items-center gap-1.5">
+                    <span
+                      className={`rounded-md border px-2 py-0.5 font-mono text-[11px] ${
+                        col === "NEEDS_HUMAN"
+                          ? "border-rose-500/30 bg-rose-500/10 text-rose-300"
+                          : col === "DONE"
+                            ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+                            : col === "SIGNAL_INBOX"
+                              ? "border-cyan-500/30 bg-cyan-500/10 text-cyan-300"
+                              : "border-slate-800 bg-slate-900 text-slate-300"
+                      }`}
+                    >
+                      {col}
+                    </span>
+                    {idx < BOARD_COLUMNS.length - 1 ? (
+                      <span className="text-xs text-slate-600">→</span>
+                    ) : null}
+                  </span>
+                ))}
+              </div>
+            </div>
           </div>
         </section>
 

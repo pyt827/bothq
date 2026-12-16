@@ -2,39 +2,38 @@
 
 **Zero-Key-Custody · Agent-Agnostic Multi-Agent Control Plane**
 
+Orchestrate Codex, Claude Code, Gemini CLI, and custom coding agents across GitHub Issues & Pull Requests with a real-time cross-repo Kanban board, Signal Inbox, read/write isolation, and a hard 2-round automation cap — without ever storing your LLM API keys in our database.
+
+---
+
+## Get Started
+
+### Option 1: Official Managed Cloud — BotHQ Cloud (30-Second Sign-In)
+No setup, no infrastructure management. Sign in directly with GitHub and connect your repositories in 30 seconds:
+
+- **Launch BotHQ Cloud**: [https://bothq.dev](https://bothq.dev)
+
+### Option 2: Open-Source Self-Host (Vercel + Neon Free Tier)
+Deploy your own isolated instance with zero CLI commands:
+
 [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fpyt827%2Fbothq&project-name=bothq&repository-name=bothq-selfhost&stores=%5B%7B%22type%22%3A%22integration%22%2C%22integrationSlug%22%3A%22neon%22%2C%22productSlug%22%3A%22neon%22%2C%22protocol%22%3A%22storage%22%7D%5D)
-[![Run on Google Cloud](https://deploy.cloud.run/button.svg)](https://deploy.cloud.run/?git_repo=https://github.com/pyt827/bothq)
+
+1. Click **Deploy with Vercel** above — Vercel clones `pyt827/bothq`, provisions a free **Neon Postgres** database (`DATABASE_URL` + `DATABASE_URL_UNPOOLED`), and automatically creates all 8 tables via `scripts/build-deploy.mjs`.
+2. Open `https://<your-deployment>/setup` to run the built-in **1-click GitHub App Manifest Wizard** (requests only 10 minimal scopes with **Secrets: No access**).
+3. Copy the generated 8 environment variables into Vercel Project Settings and redeploy. `/setup` locks automatically with HTTP 404, and **Sign in with GitHub** activates on `/`.
+
+> **Container / Cloud Run Track**: This repository also ships a standard multi-stage [`Dockerfile`](./Dockerfile) (`output: "standalone"`, `node:22-alpine`, non-root user `nextjs`, listening on `0.0.0.0:8080`) for any container runtime or Google Cloud Run.
 
 ---
 
-## One-Click Deployment (Zero CLI)
+## Core Capabilities
 
-### Free Self-Hosted Track — Vercel + Neon Postgres (Recommended for Individuals)
-Click **Deploy with Vercel** above:
-1. Vercel automatically clones `pyt827/bothq` to your GitHub account (`bothq-selfhost`).
-2. Vercel Marketplace provisions a free **Neon Postgres** database and injects `DATABASE_URL` and `DATABASE_URL_UNPOOLED`.
-3. During build, `scripts/build-deploy.mjs` automatically runs `prisma generate`, executes idempotent `prisma migrate deploy` to create all 8 core tables, and builds the Next.js 16 app.
-4. Open your live HTTPS URL (or `GET /api/health`) to verify `db: "connected"` and `tablesCount: 8`.
-
-### Managed / Cloud Track — Google Cloud Run (Docker Standalone)
-Click **Run on Google Cloud** above (backed by [`Dockerfile`](./Dockerfile) and [`app.json`](./app.json), listening on `0.0.0.0:8080` as a non-root container user) or build and deploy your own image:
-
-```bash
-docker build -t bothq:latest .
-docker run -p 8080:8080 \
-  -e APP_MODE=cloud \
-  -e DATABASE_URL="postgresql://..." \
-  bothq:latest
-```
-
----
-
-## Architecture Highlights
-
-- **Zero-Key-Custody**: BotHQ never stores user LLM API keys in its database. Coding agents run inside your own GitHub Actions / local runner using your own secrets.
-- **Agent-Agnostic**: Orchestrate Codex, Claude Code, Gemini CLI, or custom agents through unified `WorkItem` columns (`SIGNAL_INBOX` -> `TRIAGE` -> `READY` -> `IN_PROGRESS` -> `IN_REVIEW` -> `NEEDS_HUMAN` -> `DONE`) and `AgentRun` telemetry.
-- **Standard Stack**: 100% standard **Next.js 16** (App Router + `src/` + `output: "standalone"`), **Tailwind CSS 4**, **Prisma 7** (`@prisma/adapter-pg` + `pg.Pool`), and **Vitest**.
-- **Built-in Multi-Agent Guardrails**: Read/write job isolation (`agent:plan` / `agent:review` vs `agent:implement`) and a hard **2-round automation cap** (`agent:round-limit` -> `status:needs-human`) via [`.github/workflows/codex-dispatch.yml`](./.github/workflows/codex-dispatch.yml).
+- **Zero-Key-Custody**: BotHQ never requests GitHub `secrets` permission and never stores user LLM API keys in Postgres. Coding agents execute inside your own GitHub Actions / runners using your own BYOK secrets.
+- **1-Click GitHub App Manifest Setup (`/setup`)**: Registers callbacks, webhooks, and minimal permissions automatically, then locks itself (`404`) once configured.
+- **Real-Time Cross-Repo Control Plane (`/dashboard` & `/signals`)**:
+  - Live webhook state machine (`x-hub-signature-256` HMAC verification + `WebhookDelivery` idempotency) and on-demand repository sync (`POST /api/repos/[id]/sync`).
+  - 6-column Kanban board (`Triage` → `Ready` → `In Progress` → `In Review` → `Needs Human` → `Done`) plus dedicated **Signal Inbox** (`/signals`) for `type:intel-report` and `type:traffic-report`.
+- **Standard Stack**: 100% standard **Next.js 16** (App Router + `src/`), **Tailwind CSS 4**, **Prisma 7** (`@prisma/adapter-pg` + `pg.Pool`), Node built-in `node:crypto` + native `fetch`, and **Vitest**.
 
 ---
 
@@ -47,7 +46,7 @@ npx prisma generate
 npm run dev
 ```
 
-Visit `http://localhost:3000` for the live self-check console or `http://localhost:3000/api/health` for the JSON probe.
+Visit `http://localhost:3000` for the status console, `http://localhost:3000/setup` for the GitHub App wizard, or `http://localhost:3000/api/health` for the live JSON probe.
 
 ### Verification Commands
 
@@ -57,7 +56,7 @@ npx prisma generate
 npx next typegen && npx tsc --noEmit
 npx eslint .
 npx vitest run
-node scripts/build-deploy.mjs
+npm run build
 ```
 
 ### Initialize Repository Labels (16 Labels)
@@ -65,16 +64,3 @@ node scripts/build-deploy.mjs
 ```bash
 ./scripts/setup-labels.sh pyt827/bothq
 ```
-
----
-
-## Core Data Model (8 Tables)
-
-- `User` — Accounts and plan tier (`FREE` / `PRO` / `TEAM`)
-- `GithubInstallation` — Connected GitHub App installations (Day 2)
-- `ManagedRepo` — Repositories onboarded to the control plane
-- `WorkItem` — Issues & PRs tracked across the 7-column agent board
-- `AgentRun` — Individual agent execution rounds, mode, status, tokens, and cost
-- `ModelCatalog` — Supported LLM providers and pricing metadata
-- `AlertRule` — Escalation rules (e.g. `NEEDS_HUMAN`, round limit, run failures)
-- `WebhookDelivery` — Idempotent GitHub webhook delivery audit log
