@@ -79,8 +79,84 @@ function TaskComposerModalBody({
   const [targetFiles, setTargetFiles] = useState(prefill?.targetFiles ?? "");
   const [dispatchImmediately, setDispatchImmediately] = useState(true);
 
+  const [browserOpen, setBrowserOpen] = useState(false);
+  const [treeLoading, setTreeLoading] = useState(false);
+  const [treeError, setTreeError] = useState<string | null>(null);
+  const [treeRepoId, setTreeRepoId] = useState<string | null>(null);
+  const [treeFiles, setTreeFiles] = useState<string[]>([]);
+  const [treeQuery, setTreeQuery] = useState("");
+
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const selectedFileSet = new Set(
+    targetFiles
+      .split(/\r?\n/)
+      .map((line) => line.replace(/^-\s*/, "").replace(/^`|`$/g, "").trim())
+      .filter(Boolean)
+  );
+
+  async function toggleBrowseRepoFiles() {
+    if (browserOpen) {
+      setBrowserOpen(false);
+      return;
+    }
+    setBrowserOpen(true);
+    if (!repoId || treeRepoId === repoId) return;
+
+    setTreeLoading(true);
+    setTreeError(null);
+    try {
+      const res = await fetch(
+        `/api/repos/${encodeURIComponent(repoId)}/tree`,
+        {
+          cache: "no-store",
+          headers: { Accept: "application/json" },
+        }
+      );
+      const data = (await res.json()) as {
+        ok?: boolean;
+        files?: string[];
+        error?: string;
+      };
+      if (!res.ok || !data.ok || !data.files) {
+        setTreeError(data.error ?? "Failed to load repository files.");
+      } else {
+        setTreeFiles(data.files);
+        setTreeRepoId(repoId);
+      }
+    } catch {
+      setTreeError("Network error while loading repository files.");
+    } finally {
+      setTreeLoading(false);
+    }
+  }
+
+  function handleRepoSelect(nextRepoId: string) {
+    setRepoId(nextRepoId);
+    setBrowserOpen(false);
+    setTreeRepoId(null);
+    setTreeFiles([]);
+    setTreeQuery("");
+  }
+
+  function togglePickedFile(filePath: string) {
+    const currentLines = targetFiles
+      .split(/\r?\n/)
+      .map((line) => line.replace(/^-\s*/, "").replace(/^`|`$/g, "").trim())
+      .filter(Boolean);
+    const exists = currentLines.includes(filePath);
+    const nextLines = exists
+      ? currentLines.filter((line) => line !== filePath)
+      : [...currentLines, filePath];
+    setTargetFiles(nextLines.join("\n"));
+  }
+
+  const filteredTreeFiles = treeQuery.trim()
+    ? treeFiles.filter((filePath) =>
+        filePath.toLowerCase().includes(treeQuery.trim().toLowerCase())
+      )
+    : treeFiles;
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -196,7 +272,7 @@ function TaskComposerModalBody({
                 id="task-repo"
                 required
                 value={repoId}
-                onChange={(e) => setRepoId(e.target.value)}
+                onChange={(e) => handleRepoSelect(e.target.value)}
                 className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 font-mono text-xs text-slate-100 outline-none focus:border-cyan-500/60"
               >
                 {repos.map((repo) => (
@@ -293,13 +369,79 @@ function TaskComposerModalBody({
             />
           </div>
 
-          <div className="space-y-1.5">
-            <label
-              htmlFor="task-files"
-              className="block font-mono text-[11px] uppercase tracking-wider text-slate-400"
-            >
-              Target Files (optional, one per line)
-            </label>
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="task-files"
+                className="block font-mono text-[11px] uppercase tracking-wider text-slate-400"
+              >
+                Allowed / Target Files (optional, one per line)
+              </label>
+              <button
+                type="button"
+                disabled={!repoId}
+                onClick={() => void toggleBrowseRepoFiles()}
+                className="rounded-lg border border-cyan-500/35 bg-cyan-500/10 px-2.5 py-1 font-mono text-[10px] font-medium text-cyan-200 transition hover:bg-cyan-500/20 disabled:opacity-50"
+              >
+                {browserOpen ? "Hide Repo Files" : "Browse Repo Files"}
+              </button>
+            </div>
+
+            {browserOpen ? (
+              <div className="space-y-2 rounded-xl border border-slate-800 bg-[#050810] p-3">
+                <input
+                  type="text"
+                  value={treeQuery}
+                  onChange={(e) => setTreeQuery(e.target.value)}
+                  placeholder="Search files (e.g. src/lib/ or route.ts)…"
+                  className="w-full rounded-lg border border-slate-800 bg-slate-950 px-3 py-1.5 font-mono text-xs text-slate-100 placeholder-slate-500 outline-none focus:border-cyan-500/50"
+                />
+                {treeLoading ? (
+                  <p className="py-3 text-center font-mono text-[11px] text-slate-400">
+                    Loading repository file tree…
+                  </p>
+                ) : treeError ? (
+                  <p className="font-mono text-[11px] text-rose-300">
+                    {treeError}
+                  </p>
+                ) : filteredTreeFiles.length === 0 ? (
+                  <p className="py-3 text-center font-mono text-[11px] text-slate-500">
+                    No matching files found.
+                  </p>
+                ) : (
+                  <div className="max-h-40 space-y-1 overflow-y-auto pr-1">
+                    {filteredTreeFiles.slice(0, 120).map((filePath) => {
+                      const checked = selectedFileSet.has(filePath);
+                      return (
+                        <label
+                          key={filePath}
+                          className={`flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1 font-mono text-[11px] transition ${
+                            checked
+                              ? "bg-cyan-500/15 text-cyan-100"
+                              : "text-slate-300 hover:bg-slate-900"
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => togglePickedFile(filePath)}
+                            className="h-3.5 w-3.5 accent-cyan-400"
+                          />
+                          <span className="truncate">{filePath}</span>
+                        </label>
+                      );
+                    })}
+                    {filteredTreeFiles.length > 120 ? (
+                      <p className="px-2 pt-1 font-mono text-[10px] text-slate-500">
+                        Showing first 120 of {filteredTreeFiles.length} matches
+                        — refine search to narrow down.
+                      </p>
+                    ) : null}
+                  </div>
+                )}
+              </div>
+            ) : null}
+
             <textarea
               id="task-files"
               rows={2}

@@ -156,6 +156,30 @@ export interface GithubActionVariable {
   updated_at?: string;
 }
 
+export interface GithubFullLabelRecord {
+  name: string;
+  color: string;
+  description?: string | null;
+}
+
+export interface GithubFileContentRecord {
+  path: string;
+  sha: string;
+  content: string;
+  htmlUrl: string | null;
+}
+
+export interface GithubActionsWorkflowPermissions {
+  default_workflow_permissions?: string;
+  can_approve_pull_request_reviews?: boolean;
+}
+
+export interface GithubCreatedPullRequest {
+  number: number;
+  html_url: string;
+  title: string;
+}
+
 export interface GithubWorkflowRunRecord {
   id: number;
   name?: string | null;
@@ -675,4 +699,321 @@ export async function upsertRepoVariable(
     }
     throw error;
   }
+}
+
+function encodeRepoPathSegments(filePath: string): string {
+  return filePath
+    .split("/")
+    .map((segment) => encodeURIComponent(segment))
+    .join("/");
+}
+
+export async function listRepoLabels(
+  token: string,
+  owner: string,
+  repo: string
+): Promise<GithubFullLabelRecord[]> {
+  const repoPath = `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
+  const all: GithubFullLabelRecord[] = [];
+  for (let page = 1; page <= 3; page += 1) {
+    const batch = await githubFetchJson<GithubFullLabelRecord[]>(
+      `${repoPath}/labels?per_page=100&page=${page}`,
+      { token }
+    );
+    all.push(...batch);
+    if (batch.length < 100) break;
+  }
+  return all;
+}
+
+export async function createRepoLabel(
+  token: string,
+  owner: string,
+  repo: string,
+  label: {
+    name: string;
+    color: string;
+    description?: string;
+  }
+): Promise<boolean> {
+  try {
+    await githubFetchJson<GithubFullLabelRecord>(
+      `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/labels`,
+      {
+        method: "POST",
+        token,
+        body: {
+          name: label.name,
+          color: label.color.replace(/^#/, ""),
+          description: label.description ?? "",
+        },
+      }
+    );
+    return true;
+  } catch (error) {
+    // 422 means the label already exists — treat as idempotent no-op
+    if (error instanceof GithubApiError && error.status === 422) {
+      return false;
+    }
+    throw error;
+  }
+}
+
+export async function getRepoFileContent(
+  token: string,
+  owner: string,
+  repo: string,
+  filePath: string,
+  ref?: string
+): Promise<GithubFileContentRecord | null> {
+  const encodedPath = encodeRepoPathSegments(filePath);
+  const query = ref ? `?ref=${encodeURIComponent(ref)}` : "";
+  try {
+    const data = await githubFetchJson<{
+      type?: string;
+      path?: string;
+      sha?: string;
+      content?: string;
+      encoding?: string;
+      html_url?: string | null;
+    }>(
+      `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${encodedPath}${query}`,
+      { token }
+    );
+
+    if (data.type && data.type !== "file") return null;
+    const rawContent =
+      data.encoding === "base64" && typeof data.content === "string"
+        ? Buffer.from(data.content.replace(/\n/g, ""), "base64").toString("utf8")
+        : (data.content ?? "");
+
+    return {
+      path: data.path ?? filePath,
+      sha: data.sha ?? "",
+      content: rawContent,
+      htmlUrl: data.html_url ?? null,
+    };
+  } catch (error) {
+    if (error instanceof GithubApiError && error.status === 404) {
+      return null;
+    }
+    throw error;
+  }
+}
+
+export async function getRepoActionsWorkflowPermissions(
+  token: string,
+  owner: string,
+  repo: string
+): Promise<GithubActionsWorkflowPermissions | null> {
+  try {
+    return await githubFetchJson<GithubActionsWorkflowPermissions>(
+      `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/actions/permissions/workflow`,
+      { token }
+    );
+  } catch (error) {
+    if (
+      error instanceof GithubApiError &&
+      (error.status === 403 || error.status === 404)
+    ) {
+      return null;
+    }
+    return null;
+  }
+}
+
+const NOISY_TREE_PREFIXES = [
+  "node_modules/",
+  ".next/",
+  ".git/",
+  "dist/",
+  "build/",
+  "out/",
+  "coverage/",
+  ".vercel/",
+  ".turbo/",
+  "vendor/",
+];
+
+const NOISY_TREE_FILENAMES = new Set([
+  "package-lock.json",
+  "yarn.lock",
+  "pnpm-lock.yaml",
+  "bun.lockb",
+  "bun.lock",
+  "cargo.lock",
+  "poetry.lock",
+  ".ds_store",
+]);
+
+const NOISY_TREE_EXTENSIONS = new Set([
+  ".png",
+  ".jpg",
+  ".jpeg",
+  ".gif",
+  ".ico",
+  ".webp",
+  ".bmp",
+  ".woff",
+  ".woff2",
+  ".ttf",
+  ".eot",
+  ".pdf",
+  ".zip",
+  ".tar",
+  ".gz",
+  ".map",
+  ".mp4",
+  ".mp3",
+  ".mov",
+]);
+
+export function filterRepoFileTreePaths(
+  paths: ReadonlyArray<string>,
+  limit = 500
+): string[] {
+  const filtered: string[] = [];
+  for (const rawPath of paths) {
+    const normalized = rawPath.trim().replace(/^\/+/, "");
+    if (!normalized) continue;
+    const lower = normalized.toLowerCase();
+
+    if (
+      NOISY_TREE_PREFIXES.some(
+        (prefix) => lower.startsWith(prefix) || lower.includes(`/${prefix}`)
+      )
+    ) {
+      continue;
+    }
+
+    const baseName = lower.split("/").pop() ?? "";
+    if (NOISY_TREE_FILENAMES.has(baseName)) continue;
+
+    const dotIdx = baseName.lastIndexOf(".");
+    if (dotIdx > 0) {
+      const ext = baseName.slice(dotIdx);
+      if (NOISY_TREE_EXTENSIONS.has(ext)) continue;
+    }
+
+    filtered.push(normalized);
+  }
+
+  filtered.sort((a, b) => a.localeCompare(b));
+  return filtered.slice(0, limit);
+}
+
+export async function getRepoFileTree(
+  token: string,
+  owner: string,
+  repo: string,
+  branch: string,
+  limit = 500
+): Promise<{ files: string[]; truncated: boolean }> {
+  const data = await githubFetchJson<{
+    tree?: Array<{ path?: string; type?: string }>;
+    truncated?: boolean;
+  }>(
+    `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/git/trees/${encodeURIComponent(branch)}?recursive=1`,
+    { token }
+  );
+
+  const blobPaths = (data.tree ?? [])
+    .filter((entry) => entry.type === "blob" && typeof entry.path === "string")
+    .map((entry) => entry.path as string);
+
+  const files = filterRepoFileTreePaths(blobPaths, limit);
+  return {
+    files,
+    truncated: Boolean(data.truncated) || blobPaths.length > files.length,
+  };
+}
+
+export async function getBranchHeadSha(
+  token: string,
+  owner: string,
+  repo: string,
+  branch: string
+): Promise<string> {
+  const data = await githubFetchJson<{ object?: { sha?: string } }>(
+    `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/git/ref/heads/${encodeURIComponent(branch)}`,
+    { token }
+  );
+  if (!data.object?.sha) {
+    throw new GithubApiError(`Unable to resolve head SHA for branch ${branch}`, 404);
+  }
+  return data.object.sha;
+}
+
+export async function createBranchRef(
+  token: string,
+  owner: string,
+  repo: string,
+  newBranch: string,
+  baseSha: string
+): Promise<void> {
+  await githubFetchJson<unknown>(
+    `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/git/refs`,
+    {
+      method: "POST",
+      token,
+      body: {
+        ref: `refs/heads/${newBranch}`,
+        sha: baseSha,
+      },
+    }
+  );
+}
+
+export async function createOrUpdateRepoFile(
+  token: string,
+  owner: string,
+  repo: string,
+  input: {
+    path: string;
+    content: string;
+    message: string;
+    branch: string;
+    sha?: string | null;
+  }
+): Promise<void> {
+  const encodedPath = encodeRepoPathSegments(input.path);
+  await githubFetchJson<unknown>(
+    `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${encodedPath}`,
+    {
+      method: "PUT",
+      token,
+      body: {
+        message: input.message,
+        content: Buffer.from(input.content, "utf8").toString("base64"),
+        branch: input.branch,
+        ...(input.sha ? { sha: input.sha } : {}),
+      },
+    }
+  );
+}
+
+export async function createPullRequest(
+  token: string,
+  owner: string,
+  repo: string,
+  input: {
+    title: string;
+    body: string;
+    head: string;
+    base: string;
+  }
+): Promise<GithubCreatedPullRequest> {
+  return githubFetchJson<GithubCreatedPullRequest>(
+    `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls`,
+    {
+      method: "POST",
+      token,
+      body: {
+        title: input.title,
+        body: input.body,
+        head: input.head,
+        base: input.base,
+      },
+    }
+  );
 }

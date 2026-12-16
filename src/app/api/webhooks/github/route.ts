@@ -1,5 +1,11 @@
 import { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
+import { dispatchAlertsForWebhookEvent } from "@/lib/alerts-dispatch";
+import {
+  extractPriority,
+  extractSignalType,
+  normalizeLabelNames,
+} from "@/lib/board-mapper";
 import { getDb } from "@/lib/db";
 import type {
   GithubInstallationRecord,
@@ -35,6 +41,7 @@ interface WebhookRepoFragment {
 
 interface WebhookPayload {
   action?: string;
+  label?: { name?: string };
   installation?: GithubInstallationRecord;
   repositories?: WebhookRepoFragment[];
   repositories_added?: WebhookRepoFragment[];
@@ -147,6 +154,53 @@ async function processWebhookEvent(event: string, payload: WebhookPayload) {
     const repo = await resolveManagedRepoForEvent(payload);
     if (!repo) return;
     await upsertWorkItemFromIssueOrPr(repo.id, payload.issue);
+
+    const action = payload.action ?? "";
+    const addedLabel = payload.label?.name?.trim().toLowerCase() ?? "";
+    const normalized = normalizeLabelNames(payload.issue.labels ?? []);
+    const labelSet = new Set(normalized.map((l) => l.toLowerCase()));
+
+    const isNeedsHumanAdded =
+      (action === "labeled" &&
+        (addedLabel === "status:needs-human" ||
+          addedLabel === "agent:round-limit")) ||
+      (action === "opened" &&
+        (labelSet.has("status:needs-human") ||
+          labelSet.has("agent:round-limit")));
+
+    if (isNeedsHumanAdded) {
+      await dispatchAlertsForWebhookEvent({
+        repoId: repo.id,
+        repoFullName: repo.fullName,
+        trigger: "NEEDS_HUMAN",
+        eventKey: `issue-${payload.issue.number}`,
+        subject: `#${payload.issue.number} ${payload.issue.title}`,
+        reason:
+          addedLabel === "agent:round-limit" ||
+          labelSet.has("agent:round-limit")
+            ? "Reached automated round limit (agent:round-limit)"
+            : "Escalated to human maintainer (status:needs-human)",
+        githubUrl: payload.issue.html_url,
+      });
+    }
+
+    const signalType = extractSignalType(labelSet);
+    const priority = extractPriority(labelSet);
+    if (
+      (action === "opened" || action === "labeled") &&
+      signalType !== null &&
+      priority === "p0"
+    ) {
+      await dispatchAlertsForWebhookEvent({
+        repoId: repo.id,
+        repoFullName: repo.fullName,
+        trigger: "P0_SIGNAL",
+        eventKey: `signal-${payload.issue.number}`,
+        subject: `#${payload.issue.number} ${payload.issue.title}`,
+        reason: `Critical P0 ${signalType} signal detected`,
+        githubUrl: payload.issue.html_url,
+      });
+    }
     return;
   }
 
@@ -174,6 +228,36 @@ async function processWebhookEvent(event: string, payload: WebhookPayload) {
     const repo = await resolveManagedRepoForEvent(payload);
     if (!repo) return;
     await upsertWorkItemFromPullRequest(repo.id, payload.pull_request);
+
+    if (event === "pull_request") {
+      const action = payload.action ?? "";
+      const addedLabel = payload.label?.name?.trim().toLowerCase() ?? "";
+      const normalized = normalizeLabelNames(payload.pull_request.labels ?? []);
+      const labelSet = new Set(normalized.map((l) => l.toLowerCase()));
+
+      if (
+        (action === "labeled" &&
+          (addedLabel === "status:needs-human" ||
+            addedLabel === "agent:round-limit")) ||
+        (action === "opened" &&
+          (labelSet.has("status:needs-human") ||
+            labelSet.has("agent:round-limit")))
+      ) {
+        await dispatchAlertsForWebhookEvent({
+          repoId: repo.id,
+          repoFullName: repo.fullName,
+          trigger: "NEEDS_HUMAN",
+          eventKey: `pr-${payload.pull_request.number}`,
+          subject: `PR #${payload.pull_request.number} ${payload.pull_request.title}`,
+          reason:
+            addedLabel === "agent:round-limit" ||
+            labelSet.has("agent:round-limit")
+              ? "PR reached automated round limit (agent:round-limit)"
+              : "PR escalated to human review (status:needs-human)",
+          githubUrl: payload.pull_request.html_url,
+        });
+      }
+    }
     return;
   }
 
@@ -181,6 +265,25 @@ async function processWebhookEvent(event: string, payload: WebhookPayload) {
     const repo = await resolveManagedRepoForEvent(payload);
     if (!repo) return;
     await upsertAgentRunFromWorkflowRun(repo.id, payload.workflow_run);
+
+    if (
+      payload.action === "completed" &&
+      payload.workflow_run.conclusion?.toLowerCase() === "failure"
+    ) {
+      const runName =
+        payload.workflow_run.display_title ||
+        payload.workflow_run.name ||
+        `Run #${payload.workflow_run.id}`;
+      await dispatchAlertsForWebhookEvent({
+        repoId: repo.id,
+        repoFullName: repo.fullName,
+        trigger: "RUN_FAILED",
+        eventKey: `run-${payload.workflow_run.name ?? payload.workflow_run.id}`,
+        subject: runName,
+        reason: `Workflow run failed on branch ${payload.workflow_run.head_branch ?? "unknown"}`,
+        githubUrl: payload.workflow_run.html_url,
+      });
+    }
   }
 }
 
@@ -280,6 +383,18 @@ export async function POST(request: Request) {
         errorMessage: null,
       },
     });
+
+    // Lightweight 7-day retention cleanup (cost guardrail; never fails webhook delivery)
+    try {
+      const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+      await db.webhookDelivery.deleteMany({
+        where: {
+          receivedAt: { lt: sevenDaysAgo },
+        },
+      });
+    } catch {
+      // Ignore non-critical cleanup failure
+    }
 
     return NextResponse.json(
       { ok: true, deduplicated: false, deliveryId, event },

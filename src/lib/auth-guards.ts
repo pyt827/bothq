@@ -75,6 +75,23 @@ export async function verifyWriteApiAuth(
   return { ok: true, user };
 }
 
+export async function findOwnedActiveRepo(repoId: string, userId: string) {
+  const db = getDb();
+  return db.managedRepo.findFirst({
+    where: {
+      id: repoId,
+      isActive: true,
+      installation: {
+        userId,
+        suspendedAt: null,
+      },
+    },
+    include: {
+      installation: true,
+    },
+  });
+}
+
 export async function findOwnedActiveRepos(
   userId: string,
   repoIds?: string[]

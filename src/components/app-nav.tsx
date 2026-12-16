@@ -2,7 +2,7 @@
 import Link from "next/link";
 
 interface AppNavProps {
-  active: "dashboard" | "signals" | "fleet";
+  active: "dashboard" | "signals" | "repos" | "fleet" | "alerts";
   signalsCount: number;
   user: {
     login: string;
@@ -13,10 +13,16 @@ interface AppNavProps {
 }
 
 export function AppNav({ active, signalsCount, user }: AppNavProps) {
+  function navClass(isActive: boolean): string {
+    return isActive
+      ? "rounded-lg border border-cyan-500/35 bg-cyan-500/15 px-3 py-1.5 text-xs font-medium text-cyan-200 transition"
+      : "rounded-lg border border-transparent px-3 py-1.5 text-xs font-medium text-slate-400 transition hover:bg-slate-900 hover:text-slate-100";
+  }
+
   return (
     <header className="sticky top-0 z-20 border-b border-slate-800/80 bg-[#060a12]/90 backdrop-blur">
       <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-4 px-5 py-3.5 sm:px-8">
-        <div className="flex items-center gap-6">
+        <div className="flex flex-wrap items-center gap-6">
           <Link href="/" className="flex items-center gap-2.5">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-cyan-500/30 bg-cyan-500/10 font-mono text-xs font-bold text-cyan-300">
               BH
@@ -31,24 +37,13 @@ export function AppNav({ active, signalsCount, user }: AppNavProps) {
             </div>
           </Link>
 
-          <nav aria-label="Primary" className="flex items-center gap-1.5">
-            <Link
-              href="/dashboard"
-              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                active === "dashboard"
-                  ? "border border-cyan-500/35 bg-cyan-500/15 text-cyan-200"
-                  : "border border-transparent text-slate-400 hover:bg-slate-900 hover:text-slate-100"
-              }`}
-            >
+          <nav aria-label="Primary" className="flex flex-wrap items-center gap-1.5">
+            <Link href="/dashboard" className={navClass(active === "dashboard")}>
               Dashboard
             </Link>
             <Link
               href="/signals"
-              className={`inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                active === "signals"
-                  ? "border border-cyan-500/35 bg-cyan-500/15 text-cyan-200"
-                  : "border border-transparent text-slate-400 hover:bg-slate-900 hover:text-slate-100"
-              }`}
+              className={`inline-flex items-center gap-2 ${navClass(active === "signals")}`}
             >
               <span>Signals</span>
               <span
@@ -61,15 +56,14 @@ export function AppNav({ active, signalsCount, user }: AppNavProps) {
                 {signalsCount}
               </span>
             </Link>
-            <Link
-              href="/fleet"
-              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                active === "fleet"
-                  ? "border border-cyan-500/35 bg-cyan-500/15 text-cyan-200"
-                  : "border border-transparent text-slate-400 hover:bg-slate-900 hover:text-slate-100"
-              }`}
-            >
+            <Link href="/repos" className={navClass(active === "repos")}>
+              Repos
+            </Link>
+            <Link href="/fleet" className={navClass(active === "fleet")}>
               Fleet
+            </Link>
+            <Link href="/alerts" className={navClass(active === "alerts")}>
+              Alerts
             </Link>
           </nav>
         </div>
