@@ -81,17 +81,50 @@ export function verifySessionToken(
   }
 }
 
-export function isSecureCookieContext(baseUrl?: string): boolean {
+export function isSecureCookieContext(
+  baseUrl?: string,
+  requestHeaders?: Pick<Headers, "get"> | null
+): boolean {
+  const forwardedProto = requestHeaders
+    ?.get("x-forwarded-proto")
+    ?.split(",")[0]
+    ?.trim()
+    .toLowerCase();
+  if (forwardedProto === "https") return true;
   if (baseUrl) {
     return baseUrl.startsWith("https://");
   }
   return process.env.NODE_ENV === "production";
 }
 
+export function readCookieFromHeaders(
+  headers: Pick<Headers, "get"> | null | undefined,
+  name: string
+): string | undefined {
+  const cookieHeader = headers?.get("cookie");
+  if (!cookieHeader) return undefined;
+
+  const pairs = cookieHeader.split(";");
+  for (const pair of pairs) {
+    const eqIndex = pair.indexOf("=");
+    if (eqIndex <= 0) continue;
+    const key = pair.slice(0, eqIndex).trim();
+    if (key !== name) continue;
+    const rawValue = pair.slice(eqIndex + 1).trim();
+    try {
+      return decodeURIComponent(rawValue);
+    } catch {
+      return rawValue;
+    }
+  }
+  return undefined;
+}
+
 export function setSessionCookie(
   response: NextResponse,
   identity: Omit<SessionPayload, "exp">,
-  baseUrl?: string
+  baseUrl?: string,
+  requestHeaders?: Pick<Headers, "get"> | null
 ): void {
   const config = getGithubAppConfig();
   if (!config) {
@@ -109,20 +142,21 @@ export function setSessionCookie(
     sameSite: "lax",
     path: "/",
     maxAge: SESSION_TTL_SECONDS,
-    secure: isSecureCookieContext(baseUrl),
+    secure: isSecureCookieContext(baseUrl, requestHeaders),
   });
 }
 
 export function clearSessionCookie(
   response: NextResponse,
-  baseUrl?: string
+  baseUrl?: string,
+  requestHeaders?: Pick<Headers, "get"> | null
 ): void {
   response.cookies.set(SESSION_COOKIE_NAME, "", {
     httpOnly: true,
     sameSite: "lax",
     path: "/",
     maxAge: 0,
-    secure: isSecureCookieContext(baseUrl),
+    secure: isSecureCookieContext(baseUrl, requestHeaders),
   });
 }
 

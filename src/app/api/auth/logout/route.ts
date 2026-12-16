@@ -18,9 +18,18 @@ export async function POST(request: Request) {
     accept.includes("application/json") && !accept.includes("text/html");
 
   const response = wantsJson
-    ? NextResponse.json({ ok: true }, { status: 200 })
-    : NextResponse.redirect(new URL("/", baseUrl), { status: 303 });
+    ? NextResponse.json(
+        { ok: true },
+        {
+          status: 200,
+          headers: { "Cache-Control": "no-store, max-age=0" },
+        }
+      )
+    : NextResponse.redirect(new URL("/", baseUrl), {
+        status: 303,
+        headers: { "Cache-Control": "no-store, max-age=0" },
+      });
 
-  clearSessionCookie(response, baseUrl);
+  clearSessionCookie(response, baseUrl, request.headers);
   return response;
 }

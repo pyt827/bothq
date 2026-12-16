@@ -10,6 +10,12 @@ export const dynamic = "force-dynamic";
 
 export const OAUTH_STATE_COOKIE = "bothq_oauth_state";
 export const OAUTH_NEXT_COOKIE = "bothq_oauth_next";
+export const OAUTH_COOKIE_MAX_AGE_SECONDS = 900;
+
+const NO_STORE_HEADERS = {
+  "Cache-Control": "no-store, max-age=0",
+  Pragma: "no-cache",
+} as const;
 
 export function sanitizeNextPath(raw: string | null | undefined): string {
   if (!raw) return "/dashboard";
@@ -24,11 +30,30 @@ export function sanitizeNextPath(raw: string | null | undefined): string {
   return trimmed;
 }
 
+function isPrefetchRequest(headers: Pick<Headers, "get">): boolean {
+  if (headers.get("next-router-prefetch") === "1") return true;
+  if (headers.get("rsc") === "1") return true;
+  const purpose = headers.get("purpose")?.toLowerCase() ?? "";
+  const secPurpose = headers.get("sec-purpose")?.toLowerCase() ?? "";
+  return purpose.includes("prefetch") || secPurpose.includes("prefetch");
+}
+
 export async function GET(request: Request) {
+  // Never mint/overwrite OAuth state cookies during speculative or Next.js RSC prefetches
+  if (isPrefetchRequest(request.headers)) {
+    return new NextResponse(null, {
+      status: 204,
+      headers: NO_STORE_HEADERS,
+    });
+  }
+
   const baseUrl = resolveBaseUrl(request.headers);
   const config = getGithubAppConfig();
   if (!config) {
-    return NextResponse.redirect(new URL("/setup", baseUrl));
+    return NextResponse.redirect(new URL("/setup", baseUrl), {
+      status: 302,
+      headers: NO_STORE_HEADERS,
+    });
   }
 
   const url = new URL(request.url);
@@ -41,14 +66,17 @@ export async function GET(request: Request) {
   authorizeUrl.searchParams.set("redirect_uri", redirectUri);
   authorizeUrl.searchParams.set("state", state);
 
-  const response = NextResponse.redirect(authorizeUrl.toString());
-  const secure = isSecureCookieContext(baseUrl);
+  const response = NextResponse.redirect(authorizeUrl.toString(), {
+    status: 302,
+    headers: NO_STORE_HEADERS,
+  });
+  const secure = isSecureCookieContext(baseUrl, request.headers);
 
   response.cookies.set(OAUTH_STATE_COOKIE, state, {
     httpOnly: true,
     sameSite: "lax",
     path: "/",
-    maxAge: 600,
+    maxAge: OAUTH_COOKIE_MAX_AGE_SECONDS,
     secure,
   });
 
@@ -56,7 +84,7 @@ export async function GET(request: Request) {
     httpOnly: true,
     sameSite: "lax",
     path: "/",
-    maxAge: 600,
+    maxAge: OAUTH_COOKIE_MAX_AGE_SECONDS,
     secure,
   });
 

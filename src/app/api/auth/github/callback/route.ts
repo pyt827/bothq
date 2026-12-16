@@ -1,6 +1,5 @@
 import crypto from "node:crypto";
 import { PlanTier } from "@prisma/client";
-import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import {
   OAUTH_NEXT_COOKIE,
@@ -11,19 +10,47 @@ import { getDb } from "@/lib/db";
 import {
   exchangeOAuthCodeForToken,
   getAuthenticatedUser,
+  GithubApiError,
   listUserInstallations,
 } from "@/lib/github-app";
 import {
   getGithubAppConfig,
   resolveBaseUrl,
 } from "@/lib/github-config";
-import { isSecureCookieContext, setSessionCookie } from "@/lib/session";
+import {
+  isSecureCookieContext,
+  readCookieFromHeaders,
+  setSessionCookie,
+} from "@/lib/session";
 import {
   syncInstallationAndRepos,
   upsertGithubInstallationRecord,
 } from "@/lib/sync";
 
 export const dynamic = "force-dynamic";
+
+const NO_STORE_HEADERS = {
+  "Cache-Control": "no-store, max-age=0",
+  Pragma: "no-cache",
+} as const;
+
+export type OAuthCallbackFailureReason =
+  | "oauth_denied"
+  | "missing_code"
+  | "missing_state_param"
+  | "missing_cookie"
+  | "mismatch"
+  | "callback_failed";
+
+function logOAuthFailure(
+  reason: OAuthCallbackFailureReason,
+  meta?: { hasStateParam?: boolean; hasStateCookie?: boolean; status?: number }
+): void {
+  console.warn("[auth/github/callback] OAuth callback failed", {
+    reason,
+    ...(meta ?? {}),
+  });
+}
 
 function safeStateEquals(a: string, b: string): boolean {
   const bufA = Buffer.from(a, "utf8");
@@ -32,11 +59,42 @@ function safeStateEquals(a: string, b: string): boolean {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
+function redirectNoStore(
+  target: URL | string,
+  clearOAuthCookies?: { baseUrl: string; headers: Headers }
+): NextResponse {
+  const response = NextResponse.redirect(target, {
+    status: 302,
+    headers: NO_STORE_HEADERS,
+  });
+  if (clearOAuthCookies) {
+    const secure = isSecureCookieContext(
+      clearOAuthCookies.baseUrl,
+      clearOAuthCookies.headers
+    );
+    response.cookies.set(OAUTH_STATE_COOKIE, "", {
+      httpOnly: true,
+      sameSite: "lax",
+      path: "/",
+      maxAge: 0,
+      secure,
+    });
+    response.cookies.set(OAUTH_NEXT_COOKIE, "", {
+      httpOnly: true,
+      sameSite: "lax",
+      path: "/",
+      maxAge: 0,
+      secure,
+    });
+  }
+  return response;
+}
+
 export async function GET(request: Request) {
   const baseUrl = resolveBaseUrl(request.headers);
   const config = getGithubAppConfig();
   if (!config) {
-    return NextResponse.redirect(new URL("/setup", baseUrl));
+    return redirectNoStore(new URL("/setup", baseUrl));
   }
 
   const url = new URL(request.url);
@@ -47,24 +105,57 @@ export async function GET(request: Request) {
   const setupAction = url.searchParams.get("setup_action")?.trim() ?? "";
   const oauthError = url.searchParams.get("error")?.trim() ?? "";
 
-  if (oauthError || !code) {
-    return NextResponse.redirect(new URL("/?auth_error=oauth_denied", baseUrl));
+  if (oauthError) {
+    logOAuthFailure("oauth_denied");
+    return redirectNoStore(new URL("/?auth_error=oauth_denied", baseUrl), {
+      baseUrl,
+      headers: request.headers,
+    });
   }
 
-  const cookieStore = await cookies();
-  const expectedState = cookieStore.get(OAUTH_STATE_COOKIE)?.value ?? "";
-  const nextPath = sanitizeNextPath(cookieStore.get(OAUTH_NEXT_COOKIE)?.value);
+  if (!code) {
+    logOAuthFailure("missing_code");
+    return redirectNoStore(new URL("/?auth_error=missing_code", baseUrl), {
+      baseUrl,
+      headers: request.headers,
+    });
+  }
+
+  const expectedState =
+    readCookieFromHeaders(request.headers, OAUTH_STATE_COOKIE)?.trim() ?? "";
+  const nextPath = sanitizeNextPath(
+    readCookieFromHeaders(request.headers, OAUTH_NEXT_COOKIE)
+  );
 
   const isInstallOAuthFlow =
-    !state &&
-    /^\d+$/.test(installationIdParam) &&
-    Boolean(setupAction);
+    !state && /^\d+$/.test(installationIdParam) && Boolean(setupAction);
 
   if (!isInstallOAuthFlow) {
-    if (!state || !expectedState || !safeStateEquals(state, expectedState)) {
-      return NextResponse.redirect(
-        new URL("/?auth_error=invalid_state", baseUrl)
-      );
+    if (!state) {
+      logOAuthFailure("missing_state_param", {
+        hasStateParam: false,
+        hasStateCookie: Boolean(expectedState),
+      });
+      return redirectNoStore(new URL("/?auth_error=invalid_state", baseUrl));
+    }
+
+    if (!expectedState) {
+      logOAuthFailure("missing_cookie", {
+        hasStateParam: true,
+        hasStateCookie: false,
+      });
+      return redirectNoStore(new URL("/?auth_error=invalid_state", baseUrl));
+    }
+
+    if (!safeStateEquals(state, expectedState)) {
+      logOAuthFailure("mismatch", {
+        hasStateParam: true,
+        hasStateCookie: true,
+      });
+      return redirectNoStore(new URL("/?auth_error=invalid_state", baseUrl), {
+        baseUrl,
+        headers: request.headers,
+      });
     }
   }
 
@@ -137,8 +228,10 @@ export async function GET(request: Request) {
     }
 
     const destination = isInstallOAuthFlow ? "/dashboard" : nextPath;
-    const response = NextResponse.redirect(new URL(destination, baseUrl));
-    const secure = isSecureCookieContext(baseUrl);
+    const response = redirectNoStore(new URL(destination, baseUrl), {
+      baseUrl,
+      headers: request.headers,
+    });
 
     setSessionCookie(
       response,
@@ -147,28 +240,18 @@ export async function GET(request: Request) {
         githubUserId: githubId,
         login: user.login,
       },
-      baseUrl
+      baseUrl,
+      request.headers
     );
-
-    response.cookies.set(OAUTH_STATE_COOKIE, "", {
-      httpOnly: true,
-      sameSite: "lax",
-      path: "/",
-      maxAge: 0,
-      secure,
-    });
-    response.cookies.set(OAUTH_NEXT_COOKIE, "", {
-      httpOnly: true,
-      sameSite: "lax",
-      path: "/",
-      maxAge: 0,
-      secure,
-    });
 
     return response;
-  } catch {
-    return NextResponse.redirect(
-      new URL("/?auth_error=callback_failed", baseUrl)
-    );
+  } catch (error) {
+    logOAuthFailure("callback_failed", {
+      status: error instanceof GithubApiError ? error.status : undefined,
+    });
+    return redirectNoStore(new URL("/?auth_error=callback_failed", baseUrl), {
+      baseUrl,
+      headers: request.headers,
+    });
   }
 }

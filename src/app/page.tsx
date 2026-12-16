@@ -62,11 +62,57 @@ function getDbBadge(db: "connected" | "unconfigured" | "error") {
   };
 }
 
-export default async function HomePage() {
-  const [health, user] = await Promise.all([
+function getAuthErrorDetails(code: string): {
+  title: string;
+  description: string;
+} {
+  switch (code) {
+    case "invalid_state":
+      return {
+        title: "GitHub sign-in state verification failed",
+        description:
+          "Your temporary OAuth state cookie was missing, expired, or did not match the callback. Ensure first-party cookies are allowed and retry signing in.",
+      };
+    case "oauth_denied":
+      return {
+        title: "GitHub authorization was cancelled",
+        description:
+          "Sign-in was declined or cancelled on GitHub before completion. You can retry whenever you are ready.",
+      };
+    case "missing_code":
+      return {
+        title: "Missing GitHub authorization code",
+        description:
+          "The OAuth callback arrived without an authorization code. Please start a fresh sign-in request.",
+      };
+    case "callback_failed":
+      return {
+        title: "Could not complete GitHub sign-in",
+        description:
+          "An unexpected error occurred while exchanging your GitHub authorization code or syncing your profile. Please try again.",
+      };
+    default:
+      return {
+        title: "GitHub sign-in failed",
+        description:
+          "Authentication did not complete cleanly. Please retry signing in with GitHub.",
+      };
+  }
+}
+
+interface HomePageProps {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}
+
+export default async function HomePage({ searchParams }: HomePageProps) {
+  const [health, user, params] = await Promise.all([
     getHealthStatus(),
     getCurrentUser(),
+    searchParams,
   ]);
+  const authErrorCode =
+    typeof params.auth_error === "string" ? params.auth_error.trim() : "";
+  const authError = authErrorCode ? getAuthErrorDetails(authErrorCode) : null;
   const githubConfigured = isGithubAppConfigured();
   const missingKeys = githubConfigured ? [] : getMissingGithubConfigKeys();
   const dbMeta = getDbBadge(health.db);
@@ -132,12 +178,12 @@ export default async function HomePage() {
                   </Link>
                 </div>
               ) : (
-                <Link
+                <a
                   href="/api/auth/github"
                   className="rounded-lg border border-cyan-400/50 bg-cyan-500/20 px-3.5 py-1.5 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-500/30"
                 >
                   Sign in with GitHub
-                </Link>
+                </a>
               )
             ) : (
               <Link
@@ -149,6 +195,49 @@ export default async function HomePage() {
             )}
           </div>
         </header>
+
+        {/* Auth Error Alert Banner */}
+        {authError ? (
+          <section
+            role="alert"
+            className="rounded-2xl border border-rose-500/40 bg-rose-500/10 p-5 shadow-lg shadow-black/20"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-xs uppercase tracking-wider text-rose-300">
+                    Authentication Error
+                  </span>
+                  <code className="rounded border border-rose-500/30 bg-rose-950/60 px-1.5 py-0.5 font-mono text-[11px] text-rose-200">
+                    {authErrorCode}
+                  </code>
+                </div>
+                <h2 className="text-base font-semibold text-white">
+                  {authError.title}
+                </h2>
+                <p className="max-w-2xl text-xs leading-5 text-rose-100/85">
+                  {authError.description}
+                </p>
+              </div>
+              <div className="flex shrink-0 flex-wrap items-center gap-2.5">
+                {githubConfigured ? (
+                  <a
+                    href="/api/auth/github"
+                    className="rounded-xl border border-rose-400/50 bg-rose-500/20 px-4 py-2 text-xs font-semibold text-rose-50 transition hover:bg-rose-500/30"
+                  >
+                    Retry Sign in with GitHub →
+                  </a>
+                ) : null}
+                <Link
+                  href="/"
+                  className="rounded-xl border border-slate-700 bg-slate-900/80 px-3 py-2 font-mono text-xs text-slate-300 transition hover:border-slate-500 hover:text-white"
+                >
+                  Dismiss
+                </Link>
+              </div>
+            </div>
+          </section>
+        ) : null}
 
         {/* Hero / Primary Action */}
         <section className="space-y-4">
@@ -183,12 +272,12 @@ export default async function HomePage() {
                   </Link>
                 </>
               ) : (
-                <Link
+                <a
                   href="/api/auth/github"
                   className="inline-flex items-center gap-2 rounded-xl border border-cyan-400/50 bg-cyan-500/20 px-5 py-2.5 text-sm font-semibold text-cyan-50 transition hover:bg-cyan-500/30"
                 >
                   Sign in with GitHub →
-                </Link>
+                </a>
               )
             ) : (
               <Link
@@ -199,12 +288,12 @@ export default async function HomePage() {
               </Link>
             )}
 
-            <Link
+            <a
               href="/api/health"
               className="rounded-xl border border-slate-800 bg-slate-900/80 px-4 py-2.5 font-mono text-xs text-slate-300 transition hover:border-cyan-500/40 hover:text-cyan-200"
             >
               GET /api/health →
-            </Link>
+            </a>
           </div>
         </section>
 

@@ -11,10 +11,17 @@ import {
 
 export const dynamic = "force-dynamic";
 
+const NO_STORE_HEADERS = {
+  "Cache-Control": "no-store, max-age=0",
+} as const;
+
 export async function GET(request: Request) {
   const baseUrl = resolveBaseUrl(request.headers);
   if (!isGithubAppConfigured()) {
-    return NextResponse.redirect(new URL("/setup", baseUrl));
+    return NextResponse.redirect(new URL("/setup", baseUrl), {
+      status: 302,
+      headers: NO_STORE_HEADERS,
+    });
   }
 
   const url = new URL(request.url);
@@ -27,16 +34,23 @@ export async function GET(request: Request) {
     const returnTarget = `${url.pathname}${url.search}`;
     const loginUrl = new URL("/api/auth/github", baseUrl);
     loginUrl.searchParams.set("next", returnTarget);
-    return NextResponse.redirect(loginUrl);
+    return NextResponse.redirect(loginUrl, {
+      status: 302,
+      headers: NO_STORE_HEADERS,
+    });
   }
 
   if (setupAction === "request") {
-    return NextResponse.redirect(new URL("/dashboard?install=pending", baseUrl));
+    return NextResponse.redirect(new URL("/dashboard?install=pending", baseUrl), {
+      status: 302,
+      headers: NO_STORE_HEADERS,
+    });
   }
 
   if (!/^\d+$/.test(installationIdParam)) {
     return NextResponse.redirect(
-      new URL("/dashboard?error=invalid_installation", baseUrl)
+      new URL("/dashboard?error=invalid_installation", baseUrl),
+      { status: 302, headers: NO_STORE_HEADERS }
     );
   }
 
@@ -47,7 +61,8 @@ export async function GET(request: Request) {
 
   if (!access.allowed || !access.installation) {
     return NextResponse.redirect(
-      new URL("/dashboard?error=installation_forbidden", baseUrl)
+      new URL("/dashboard?error=installation_forbidden", baseUrl),
+      { status: 302, headers: NO_STORE_HEADERS }
     );
   }
 
@@ -55,10 +70,14 @@ export async function GET(request: Request) {
     await syncInstallationAndRepos(access.installation, user.id, {
       syncWorkItems: true,
     });
-    return NextResponse.redirect(new URL("/dashboard?synced=1", baseUrl));
+    return NextResponse.redirect(new URL("/dashboard?synced=1", baseUrl), {
+      status: 302,
+      headers: NO_STORE_HEADERS,
+    });
   } catch {
     return NextResponse.redirect(
-      new URL("/dashboard?error=sync_failed", baseUrl)
+      new URL("/dashboard?error=sync_failed", baseUrl),
+      { status: 302, headers: NO_STORE_HEADERS }
     );
   }
 }
