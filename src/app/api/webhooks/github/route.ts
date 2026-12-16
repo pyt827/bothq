@@ -10,6 +10,7 @@ import type {
 } from "@/lib/github-app";
 import { getGithubAppConfig } from "@/lib/github-config";
 import {
+  deactivateRemovedReposForInstallation,
   upsertAgentRunFromWorkflowRun,
   upsertGithubInstallationRecord,
   upsertManagedRepoRecord,
@@ -64,14 +65,19 @@ async function resolveManagedRepoForEvent(payload: WebhookPayload) {
   const db = getDb();
   const existing = await db.managedRepo.findUnique({
     where: { githubRepoId: BigInt(payload.repository.id) },
+    include: { installation: { select: { suspendedAt: true } } },
   });
-  if (existing) return existing;
+  if (existing) {
+    return existing.isActive && !existing.installation.suspendedAt
+      ? existing
+      : null;
+  }
 
   if (payload.installation?.id) {
     const installation = await db.githubInstallation.findUnique({
       where: { installationId: BigInt(payload.installation.id) },
     });
-    if (installation) {
+    if (installation && !installation.suspendedAt) {
       return upsertManagedRepoRecord(
         installation.id,
         toRepoRecord(payload.repository),
@@ -130,11 +136,9 @@ async function processWebhookEvent(event: string, payload: WebhookPayload) {
     for (const added of payload.repositories_added ?? []) {
       await upsertManagedRepoRecord(saved.id, toRepoRecord(added), true);
     }
-    for (const removed of payload.repositories_removed ?? []) {
-      await db.managedRepo.updateMany({
-        where: { githubRepoId: BigInt(removed.id) },
-        data: { isActive: false },
-      });
+    const removedIds = (payload.repositories_removed ?? []).map((r) => r.id);
+    if (removedIds.length > 0) {
+      await deactivateRemovedReposForInstallation(saved.id, removedIds);
     }
     return;
   }

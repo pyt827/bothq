@@ -144,6 +144,30 @@ describe("GitHub OAuth start & callback routes", () => {
     expect(nextCookie).toContain("Max-Age=900");
   });
 
+  it("forwards prompt=select_account to GitHub OAuth when prompt=select_account or switch=1 is passed", async () => {
+    const promptRes = await startGithubAuth(
+      new Request("https://bothq.dev/api/auth/github?prompt=select_account", {
+        headers: {
+          host: "bothq.dev",
+          "x-forwarded-proto": "https",
+        },
+      })
+    );
+    const promptUrl = new URL(promptRes.headers.get("location")!);
+    expect(promptUrl.searchParams.get("prompt")).toBe("select_account");
+
+    const switchRes = await startGithubAuth(
+      new Request("https://bothq.dev/api/auth/github?switch=1", {
+        headers: {
+          host: "bothq.dev",
+          "x-forwarded-proto": "https",
+        },
+      })
+    );
+    const switchUrl = new URL(switchRes.headers.get("location")!);
+    expect(switchUrl.searchParams.get("prompt")).toBe("select_account");
+  });
+
   it("ignores Next.js RSC/Link prefetch requests without setting or overwriting state cookies", async () => {
     const prefetchRequest = new Request("https://bothq.dev/api/auth/github", {
       headers: {

@@ -26,11 +26,13 @@ function getTokenCache(): Map<string, CachedInstallationToken> {
 
 export class GithubApiError extends Error {
   readonly status: number;
+  readonly detail?: string;
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, detail?: string) {
     super(message);
     this.name = "GithubApiError";
     this.status = status;
+    this.detail = detail;
   }
 }
 
@@ -80,6 +82,8 @@ export interface GithubIssueOrPrRecord {
   html_url: string;
   user?: {
     login?: string;
+    avatar_url?: string | null;
+    type?: string;
   } | null;
   labels: Array<string | GithubLabelRecord>;
   pull_request?: {
@@ -100,17 +104,55 @@ export interface GithubPullRequestRecord {
   state: string;
   merged?: boolean;
   merged_at?: string | null;
+  mergeable?: boolean | null;
+  mergeable_state?: string | null;
+  draft?: boolean;
   html_url: string;
   user?: {
     login?: string;
+    avatar_url?: string | null;
+    type?: string;
   } | null;
   labels: Array<string | GithubLabelRecord>;
   head?: {
     ref?: string;
+    sha?: string;
   };
   base?: {
     ref?: string;
   };
+  updated_at?: string;
+}
+
+export interface GithubCommentRecord {
+  id: number;
+  body: string;
+  html_url: string;
+  created_at: string;
+  updated_at: string;
+  user?: {
+    login?: string;
+    avatar_url?: string | null;
+    type?: string;
+  } | null;
+}
+
+export interface GithubThreadRecord {
+  issue: GithubIssueOrPrRecord;
+  comments: GithubCommentRecord[];
+  pullRequest: GithubPullRequestRecord | null;
+}
+
+export interface GithubMergeResult {
+  sha: string;
+  merged: boolean;
+  message: string;
+}
+
+export interface GithubActionVariable {
+  name: string;
+  value: string;
+  created_at?: string;
   updated_at?: string;
 }
 
@@ -164,14 +206,30 @@ export function createGithubAppJwt(
   return `${signingInput}.${signature}`;
 }
 
-async function githubFetchJson<T>(
+async function extractGithubErrorDetail(
+  response: Response
+): Promise<string | undefined> {
+  try {
+    const text = await response.text();
+    if (!text) return undefined;
+    const parsed = JSON.parse(text) as { message?: unknown };
+    if (typeof parsed.message === "string" && parsed.message.trim()) {
+      return parsed.message.trim().slice(0, 200);
+    }
+  } catch {
+    // Ignore non-JSON error responses
+  }
+  return undefined;
+}
+
+async function githubFetchRaw(
   path: string,
   options: {
     method?: string;
     token: string;
     body?: unknown;
   }
-): Promise<T> {
+): Promise<Response> {
   const url = path.startsWith("http") ? path : `${GITHUB_API_BASE}${path}`;
   const response = await fetch(url, {
     method: options.method ?? "GET",
@@ -180,20 +238,46 @@ async function githubFetchJson<T>(
       Authorization: `Bearer ${options.token}`,
       "User-Agent": USER_AGENT,
       "X-GitHub-Api-Version": GITHUB_API_VERSION,
-      ...(options.body ? { "Content-Type": "application/json" } : {}),
+      ...(options.body !== undefined
+        ? { "Content-Type": "application/json" }
+        : {}),
     },
-    body: options.body ? JSON.stringify(options.body) : undefined,
+    body:
+      options.body !== undefined ? JSON.stringify(options.body) : undefined,
     cache: "no-store",
   });
 
   if (!response.ok) {
+    const detail = await extractGithubErrorDetail(response);
     throw new GithubApiError(
-      `GitHub API request failed (${response.status}) for ${path}`,
-      response.status
+      detail
+        ? `GitHub API (${response.status}): ${detail}`
+        : `GitHub API request failed (${response.status}) for ${path}`,
+      response.status,
+      detail
     );
   }
 
-  return (await response.json()) as T;
+  return response;
+}
+
+async function githubFetchJson<T>(
+  path: string,
+  options: {
+    method?: string;
+    token: string;
+    body?: unknown;
+  }
+): Promise<T> {
+  const response = await githubFetchRaw(path, options);
+  if (response.status === 204) {
+    return undefined as T;
+  }
+  const text = await response.text();
+  if (!text) {
+    return undefined as T;
+  }
+  return JSON.parse(text) as T;
 }
 
 export async function getInstallationAccessToken(
@@ -390,4 +474,205 @@ export async function listRepoWorkflowRuns(
     { token }
   );
   return data.workflow_runs ?? [];
+}
+
+export async function getIssueOrPrThread(
+  token: string,
+  owner: string,
+  repo: string,
+  number: number
+): Promise<GithubThreadRecord> {
+  const repoPath = `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
+  const [issue, comments] = await Promise.all([
+    githubFetchJson<GithubIssueOrPrRecord>(`${repoPath}/issues/${number}`, {
+      token,
+    }),
+    githubFetchJson<GithubCommentRecord[]>(
+      `${repoPath}/issues/${number}/comments?per_page=100`,
+      { token }
+    ),
+  ]);
+
+  let pullRequest: GithubPullRequestRecord | null = null;
+  if (issue.pull_request) {
+    pullRequest = await githubFetchJson<GithubPullRequestRecord>(
+      `${repoPath}/pulls/${number}`,
+      { token }
+    ).catch(() => null);
+  }
+
+  return {
+    issue,
+    comments,
+    pullRequest,
+  };
+}
+
+export async function createIssue(
+  token: string,
+  owner: string,
+  repo: string,
+  input: {
+    title: string;
+    body: string;
+    labels?: string[];
+  }
+): Promise<GithubIssueOrPrRecord> {
+  return githubFetchJson<GithubIssueOrPrRecord>(
+    `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues`,
+    {
+      method: "POST",
+      token,
+      body: {
+        title: input.title,
+        body: input.body,
+        ...(input.labels && input.labels.length > 0
+          ? { labels: input.labels }
+          : {}),
+      },
+    }
+  );
+}
+
+export async function createIssueComment(
+  token: string,
+  owner: string,
+  repo: string,
+  number: number,
+  body: string
+): Promise<GithubCommentRecord> {
+  return githubFetchJson<GithubCommentRecord>(
+    `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues/${number}/comments`,
+    {
+      method: "POST",
+      token,
+      body: { body },
+    }
+  );
+}
+
+export async function addIssueLabels(
+  token: string,
+  owner: string,
+  repo: string,
+  number: number,
+  labels: string[]
+): Promise<GithubLabelRecord[]> {
+  if (labels.length === 0) return [];
+  return githubFetchJson<GithubLabelRecord[]>(
+    `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues/${number}/labels`,
+    {
+      method: "POST",
+      token,
+      body: { labels },
+    }
+  );
+}
+
+export async function removeIssueLabel(
+  token: string,
+  owner: string,
+  repo: string,
+  number: number,
+  labelName: string
+): Promise<void> {
+  try {
+    await githubFetchRaw(
+      `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues/${number}/labels/${encodeURIComponent(labelName)}`,
+      {
+        method: "DELETE",
+        token,
+      }
+    );
+  } catch (error) {
+    if (error instanceof GithubApiError && error.status === 404) {
+      return;
+    }
+    throw error;
+  }
+}
+
+export async function updateIssueState(
+  token: string,
+  owner: string,
+  repo: string,
+  number: number,
+  state: "open" | "closed"
+): Promise<GithubIssueOrPrRecord> {
+  return githubFetchJson<GithubIssueOrPrRecord>(
+    `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues/${number}`,
+    {
+      method: "PATCH",
+      token,
+      body: { state },
+    }
+  );
+}
+
+export async function mergePullRequest(
+  token: string,
+  owner: string,
+  repo: string,
+  number: number,
+  options?: {
+    commitTitle?: string;
+    commitMessage?: string;
+  }
+): Promise<GithubMergeResult> {
+  return githubFetchJson<GithubMergeResult>(
+    `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls/${number}/merge`,
+    {
+      method: "PUT",
+      token,
+      body: {
+        merge_method: "squash",
+        ...(options?.commitTitle ? { commit_title: options.commitTitle } : {}),
+        ...(options?.commitMessage
+          ? { commit_message: options.commitMessage }
+          : {}),
+      },
+    }
+  );
+}
+
+export async function listRepoVariables(
+  token: string,
+  owner: string,
+  repo: string
+): Promise<GithubActionVariable[]> {
+  const data = await githubFetchJson<{ variables?: GithubActionVariable[] }>(
+    `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/actions/variables?per_page=100`,
+    { token }
+  );
+  return data.variables ?? [];
+}
+
+export async function upsertRepoVariable(
+  token: string,
+  owner: string,
+  repo: string,
+  name: string,
+  value: string
+): Promise<void> {
+  const repoPath = `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
+  try {
+    await githubFetchRaw(
+      `${repoPath}/actions/variables/${encodeURIComponent(name)}`,
+      {
+        method: "PATCH",
+        token,
+        body: { name, value },
+      }
+    );
+  } catch (error) {
+    if (error instanceof GithubApiError && error.status === 404) {
+      await githubFetchRaw(`${repoPath}/actions/variables`, {
+        method: "POST",
+        token,
+        body: { name, value },
+      });
+      return;
+    }
+    throw error;
+  }
 }

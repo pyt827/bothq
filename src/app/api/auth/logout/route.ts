@@ -25,7 +25,7 @@ export async function POST(request: Request) {
           headers: { "Cache-Control": "no-store, max-age=0" },
         }
       )
-    : NextResponse.redirect(new URL("/", baseUrl), {
+    : NextResponse.redirect(new URL("/?logged_out=1", baseUrl), {
         status: 303,
         headers: { "Cache-Control": "no-store, max-age=0" },
       });

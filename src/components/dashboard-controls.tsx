@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { TaskComposerModal } from "@/components/task-composer-modal";
 
 export interface RepoOption {
   id: string;
@@ -23,6 +24,7 @@ export function DashboardControls({
   const [syncing, setSyncing] = useState(false);
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
+  const [composerOpen, setComposerOpen] = useState(false);
 
   function handleRepoChange(nextRepoId: string) {
     if (!nextRepoId) {
@@ -48,12 +50,15 @@ export function DashboardControls({
 
     for (const repo of targets) {
       try {
-        const res = await fetch(`/api/repos/${encodeURIComponent(repo.id)}/sync`, {
-          method: "POST",
-          headers: {
-            Accept: "application/json",
-          },
-        });
+        const res = await fetch(
+          `/api/repos/${encodeURIComponent(repo.id)}/sync`,
+          {
+            method: "POST",
+            headers: {
+              Accept: "application/json",
+            },
+          }
+        );
         if (!res.ok) {
           failedCount += 1;
           continue;
@@ -121,14 +126,26 @@ export function DashboardControls({
           </button>
         </div>
 
-        {installUrl ? (
-          <a
-            href={installUrl}
-            className="inline-flex items-center gap-2 rounded-xl border border-cyan-400/40 bg-cyan-500/15 px-4 py-2 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-500/25"
-          >
-            + Connect GitHub Repos
-          </a>
-        ) : null}
+        <div className="flex flex-wrap items-center gap-2.5">
+          {repos.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => setComposerOpen(true)}
+              className="inline-flex items-center gap-2 rounded-xl border border-emerald-400/50 bg-emerald-500/15 px-4 py-2 text-xs font-semibold text-emerald-100 transition hover:bg-emerald-500/25"
+            >
+              + New Agent Task
+            </button>
+          ) : null}
+
+          {installUrl ? (
+            <a
+              href={installUrl}
+              className="inline-flex items-center gap-2 rounded-xl border border-cyan-400/40 bg-cyan-500/15 px-4 py-2 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-500/25"
+            >
+              + Connect GitHub Repos
+            </a>
+          ) : null}
+        </div>
       </div>
 
       {syncMessage ? (
@@ -141,6 +158,19 @@ export function DashboardControls({
           {syncError}
         </div>
       ) : null}
+
+      <TaskComposerModal
+        open={composerOpen}
+        repos={repos}
+        prefill={selectedRepoId ? { repoId: selectedRepoId } : null}
+        onClose={() => setComposerOpen(false)}
+        onCreated={(created) => {
+          setSyncError(null);
+          setSyncMessage(
+            `Created ${created.repoFullName}#${created.issueNumber} and synced to board.`
+          );
+        }}
+      />
     </div>
   );
 }

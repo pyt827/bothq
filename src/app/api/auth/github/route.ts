@@ -58,6 +58,13 @@ export async function GET(request: Request) {
 
   const url = new URL(request.url);
   const safeNext = sanitizeNextPath(url.searchParams.get("next"));
+  const promptParam = url.searchParams.get("prompt")?.trim();
+  const switchParam = url.searchParams.get("switch")?.trim().toLowerCase();
+  const shouldSelectAccount =
+    promptParam === "select_account" ||
+    switchParam === "1" ||
+    switchParam === "true";
+
   const state = crypto.randomBytes(24).toString("hex");
   const redirectUri = `${baseUrl}/api/auth/github/callback`;
 
@@ -65,6 +72,9 @@ export async function GET(request: Request) {
   authorizeUrl.searchParams.set("client_id", config.clientId);
   authorizeUrl.searchParams.set("redirect_uri", redirectUri);
   authorizeUrl.searchParams.set("state", state);
+  if (shouldSelectAccount) {
+    authorizeUrl.searchParams.set("prompt", "select_account");
+  }
 
   const response = NextResponse.redirect(authorizeUrl.toString(), {
     status: 302,

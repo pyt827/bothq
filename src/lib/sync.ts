@@ -470,31 +470,53 @@ export async function verifyUserAccessToInstallation(
   return { allowed: false, installation: record };
 }
 
-export async function syncInstallationAndRepos(
-  installationRecord: GithubInstallationRecord,
-  userId: string,
-  options: { syncWorkItems?: boolean } = { syncWorkItems: true }
-): Promise<InstallationSyncSummary> {
-  const db = getDb();
-  const installation = await upsertGithubInstallationRecord(
-    installationRecord,
-    userId
-  );
+export interface SyncInstallationReposResult {
+  activeRepoIds: string[];
+  activeGithubRepoIds: bigint[];
+  deactivatedCount: number;
+}
 
-  const remoteRepos = await listInstallationRepos(installation.installationId);
+export async function deactivateRemovedReposForInstallation(
+  installationDbId: string,
+  removedGithubRepoIds: ReadonlyArray<bigint | number>
+): Promise<number> {
+  if (removedGithubRepoIds.length === 0) return 0;
+  const db = getDb();
+  const ids = removedGithubRepoIds.map((id) => BigInt(id));
+  const result = await db.managedRepo.updateMany({
+    where: {
+      installationId: installationDbId,
+      githubRepoId: { in: ids },
+      isActive: true,
+    },
+    data: { isActive: false },
+  });
+  return result.count;
+}
+
+export async function syncInstallationRepos(
+  installationDbId: string,
+  installationGithubId: bigint | number | string,
+  remoteReposOverride?: GithubRepositoryRecord[]
+): Promise<SyncInstallationReposResult> {
+  const db = getDb();
+  const remoteRepos =
+    remoteReposOverride ?? (await listInstallationRepos(installationGithubId));
+
   const activeGithubRepoIds: bigint[] = [];
-  const upsertedRepoIds: string[] = [];
+  const activeRepoIds: string[] = [];
 
   for (const repo of remoteRepos) {
-    const saved = await upsertManagedRepoRecord(installation.id, repo, true);
+    const saved = await upsertManagedRepoRecord(installationDbId, repo, true);
     activeGithubRepoIds.push(saved.githubRepoId);
-    upsertedRepoIds.push(saved.id);
+    activeRepoIds.push(saved.id);
   }
 
-  // Deactivate repos previously attached to this installation that were deselected on update
-  await db.managedRepo.updateMany({
+  // Deactivate any repos previously attached to this installation that are no longer authorized
+  const deactivated = await db.managedRepo.updateMany({
     where: {
-      installationId: installation.id,
+      installationId: installationDbId,
+      isActive: true,
       ...(activeGithubRepoIds.length > 0
         ? { githubRepoId: { notIn: activeGithubRepoIds } }
         : {}),
@@ -502,9 +524,31 @@ export async function syncInstallationAndRepos(
     data: { isActive: false },
   });
 
+  return {
+    activeRepoIds,
+    activeGithubRepoIds,
+    deactivatedCount: deactivated.count,
+  };
+}
+
+export async function syncInstallationAndRepos(
+  installationRecord: GithubInstallationRecord,
+  userId: string,
+  options: { syncWorkItems?: boolean } = { syncWorkItems: true }
+): Promise<InstallationSyncSummary> {
+  const installation = await upsertGithubInstallationRecord(
+    installationRecord,
+    userId
+  );
+
+  const { activeRepoIds } = await syncInstallationRepos(
+    installation.id,
+    installation.installationId
+  );
+
   const repoSummaries: RepoSyncSummary[] = [];
   if (options.syncWorkItems !== false) {
-    for (const repoId of upsertedRepoIds) {
+    for (const repoId of activeRepoIds) {
       try {
         const summary = await syncManagedRepo(repoId);
         repoSummaries.push(summary);
@@ -517,7 +561,7 @@ export async function syncInstallationAndRepos(
   return {
     installationDbId: installation.id,
     installationId: installation.installationId.toString(),
-    reposCount: upsertedRepoIds.length,
+    reposCount: activeRepoIds.length,
     repoSummaries,
   };
 }

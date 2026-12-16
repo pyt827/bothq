@@ -2,7 +2,7 @@
 import Link from "next/link";
 
 interface AppNavProps {
-  active: "dashboard" | "signals";
+  active: "dashboard" | "signals" | "fleet";
   signalsCount: number;
   user: {
     login: string;
@@ -61,10 +61,20 @@ export function AppNav({ active, signalsCount, user }: AppNavProps) {
                 {signalsCount}
               </span>
             </Link>
+            <Link
+              href="/fleet"
+              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                active === "fleet"
+                  ? "border border-cyan-500/35 bg-cyan-500/15 text-cyan-200"
+                  : "border border-transparent text-slate-400 hover:bg-slate-900 hover:text-slate-100"
+              }`}
+            >
+              Fleet
+            </Link>
           </nav>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <div className="flex items-center gap-2.5 rounded-xl border border-slate-800 bg-slate-900/70 px-3 py-1.5">
             {user.avatarUrl ? (
               <img
@@ -84,6 +94,13 @@ export function AppNav({ active, signalsCount, user }: AppNavProps) {
               {user.planTier}
             </span>
           </div>
+
+          <a
+            href="/api/auth/github?prompt=select_account"
+            className="rounded-lg border border-slate-800 bg-slate-900/80 px-3 py-1.5 font-mono text-xs text-slate-300 transition hover:border-cyan-500/40 hover:text-cyan-200"
+          >
+            Switch account
+          </a>
 
           <form method="POST" action="/api/auth/logout">
             <button

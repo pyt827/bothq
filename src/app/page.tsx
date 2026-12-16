@@ -113,6 +113,10 @@ export default async function HomePage({ searchParams }: HomePageProps) {
   const authErrorCode =
     typeof params.auth_error === "string" ? params.auth_error.trim() : "";
   const authError = authErrorCode ? getAuthErrorDetails(authErrorCode) : null;
+  const loggedOut = params.logged_out === "1";
+  const signInHref = loggedOut
+    ? "/api/auth/github?prompt=select_account"
+    : "/api/auth/github";
   const githubConfigured = isGithubAppConfigured();
   const missingKeys = githubConfigured ? [] : getMissingGithubConfigKeys();
   const dbMeta = getDbBadge(health.db);
@@ -170,6 +174,12 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                       @{user.login}
                     </span>
                   </div>
+                  <a
+                    href="/api/auth/github?prompt=select_account"
+                    className="rounded-lg border border-slate-800 bg-slate-900/80 px-3 py-1.5 font-mono text-xs text-slate-300 transition hover:border-cyan-500/40 hover:text-cyan-200"
+                  >
+                    Switch account
+                  </a>
                   <Link
                     href="/dashboard"
                     className="rounded-lg border border-cyan-400/50 bg-cyan-500/20 px-3.5 py-1.5 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-500/30"
@@ -178,12 +188,20 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                   </Link>
                 </div>
               ) : (
-                <a
-                  href="/api/auth/github"
-                  className="rounded-lg border border-cyan-400/50 bg-cyan-500/20 px-3.5 py-1.5 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-500/30"
-                >
-                  Sign in with GitHub
-                </a>
+                <div className="flex items-center gap-2">
+                  <a
+                    href={signInHref}
+                    className="rounded-lg border border-cyan-400/50 bg-cyan-500/20 px-3.5 py-1.5 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-500/30"
+                  >
+                    Sign in with GitHub
+                  </a>
+                  <a
+                    href="/api/auth/github?prompt=select_account"
+                    className="rounded-lg border border-slate-800 bg-slate-900/80 px-3 py-1.5 font-mono text-xs text-slate-300 transition hover:border-cyan-500/40 hover:text-cyan-200"
+                  >
+                    Switch account
+                  </a>
+                </div>
               )
             ) : (
               <Link
@@ -195,6 +213,23 @@ export default async function HomePage({ searchParams }: HomePageProps) {
             )}
           </div>
         </header>
+
+        {/* Logged out notice */}
+        {loggedOut && !user && !authError ? (
+          <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900/70 px-5 py-3.5">
+            <p className="text-xs text-slate-300">
+              You have been signed out. Click{" "}
+              <strong className="text-white">Sign in with GitHub</strong> to
+              choose a GitHub account.
+            </p>
+            <a
+              href="/api/auth/github?prompt=select_account"
+              className="rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-3 py-1.5 font-mono text-xs text-cyan-200 transition hover:bg-cyan-500/25"
+            >
+              Switch account →
+            </a>
+          </section>
+        ) : null}
 
         {/* Auth Error Alert Banner */}
         {authError ? (
@@ -272,12 +307,20 @@ export default async function HomePage({ searchParams }: HomePageProps) {
                   </Link>
                 </>
               ) : (
-                <a
-                  href="/api/auth/github"
-                  className="inline-flex items-center gap-2 rounded-xl border border-cyan-400/50 bg-cyan-500/20 px-5 py-2.5 text-sm font-semibold text-cyan-50 transition hover:bg-cyan-500/30"
-                >
-                  Sign in with GitHub →
-                </a>
+                <>
+                  <a
+                    href={signInHref}
+                    className="inline-flex items-center gap-2 rounded-xl border border-cyan-400/50 bg-cyan-500/20 px-5 py-2.5 text-sm font-semibold text-cyan-50 transition hover:bg-cyan-500/30"
+                  >
+                    Sign in with GitHub →
+                  </a>
+                  <a
+                    href="/api/auth/github?prompt=select_account"
+                    className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900/90 px-4 py-2.5 text-xs font-medium text-slate-300 transition hover:border-cyan-500/40 hover:text-cyan-200"
+                  >
+                    Switch account
+                  </a>
+                </>
               )
             ) : (
               <Link
